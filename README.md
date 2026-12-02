@@ -10,6 +10,7 @@
 
 - 问题、关键观察与记号
 - 算法总览
+- 复杂度与实现范围
 - 1) 穷举法 · `O(2^(n²) · n²)`
 - 2) 首行穷举 · `O(2ⁿ · n²)`
 - 3) 叠加法 · `O(n⁶)`
@@ -20,7 +21,6 @@
 - 8) FFT法 · `O(n log² n log log n)`
 - 9) NTT法 · `O(n log² n)`
 - 10) 张量法 · `O(n log n log log n)`   
-- 复杂度与实现范围
 - 可解性
 - 工程实现与验证建议
 - 参考文献
@@ -87,6 +87,55 @@
 - 低于 `O(n²)` 的复杂度针对首行计算或多项式求解阶段；显式输出整盘仍需 `Θ(n²)` 时间。
 - 后五种复杂度取决于乘法模型，以及其余阶段是否完成相应加速。FFT/NTT 需要满足后文的变换条件；张量法一项按可扩展字 RAM 模型计，见第十章。
 - 这些方法求一组合法解，不保证点击次数最少。
+
+---
+
+## 复杂度与实现范围
+
+- 以下 `n` 始终表示棋盘边长；表中先统计 GF(2) 系数运算，机器字并行的加速另计。
+- 记 `M(n)` 为乘法成本。各阶段应独立核算：
+
+| 阶段 | 基本方法 | 快速方法与时间界 |
+|---|---|---|
+| `f/c` | 逐项递推 `O(n²)` | Fibonacci 倍增 `O(n)` |
+| `Y` | 逐行扩散 `O(n²)` | Laurent 分治、全 1 卷积与反射 `O(n log n)` |
+| `q/g` | 普通扩展 Euclid `O(n²)` | Half-GCD；通用上界 `O(M(n) log n)` |
+| `z=q(H)Y` | 重复扩散 `O(n²)` | 核展开与卷积 `O(n log n + M(n))` |
+| 奇异分支 `X` | 带状消元 `O((n-d_r)d_r)`，另计初始化 | 三角卷积求解本身 `O(M(r))`；另计结构变换，或采用商环路线 |
+| 首行验证 | 重复扩散 `O(n²)` | `c(H)X` 的核展开与卷积 `O(n log n + M(n))` |
+| 整盘生成与输出 | 逐行递推 | 显式逐格输出 `Θ(n²)` |
+
+- 本表列出可独立推导的通用上界；特殊目标的进一步简化及具体版本的复杂度，应以完整算法与实现为依据。
+
+### 输出与工作空间
+
+- 求首行和输出整盘是两个不同任务。多项式求解可追求亚二次时间，但逐格写出整盘仍需 `Θ(n²)`。
+- 首行总复杂度需包含多项式生成、`q/g`、右端作用、一般奇异分支和坐标变换；不能只凭乘法内核的复杂度判断整体。
+- 对适当实现，滚动行向量并复用递归缓冲区可维持线性工作空间。保存整盘需要 `O(n²)` 空间；保留的递归矩阵和扩域表示也应计入。
+- 固定字宽的 LongWord 打包主要降低常数。若要另列渐近的位并行加速因子，需要明确字运算模型。
+
+### 耗时对照表
+
+| n | `2^(n²)` | `2ⁿ` | `n⁶` | `n³` | `n³/w` | `n²` | `n²/w` | `n^(log₂ 3)` | `n^(log₂ 3)/w` | `n log n` | `n` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 10毫秒 |  |  |  |  |  |  |  |  |  |  |
+| 5 | 8秒 |  |  |  |  |  |  |  |  |  |  |
+| 6 | 7小时 |  |  |  |  |  |  |  |  |  |  |
+| 7 | 9年 |  | 1毫秒 |  |  |  |  |  |  |  |  |
+| 8 | 40万年 |  | 2毫秒 |  |  |  |  |  |  |  |  |
+| 9 | 620亿年 |  | 5毫秒 |  |  |  |  |  |  |  |  |
+| 10 | 4亿亿年 | 1毫秒 | 10毫秒 |  |  |  |  |  |  |  |  |
+| 20 |  | 4秒 | 640毫秒 |  |  |  |  |  |  |  |  |
+| 40 |  | 200天 | 41秒 | 1毫秒 |  |  |  |  |  |  |  |
+| 100 |  | 400亿亿年 | 3小时 | 10毫秒 |  |  |  |  |  |  |  |
+| 200 |  |  | 7天 | 80毫秒 | 3毫秒 |  |  |  |  |  |  |
+| 400 |  |  | 1年 | 640毫秒 | 25毫秒 | 1毫秒 |  |  |  |  |  |
+| 1000 |  |  | 300年 | 10秒 | 400毫秒 | 10毫秒 |  |  |  |  |  |
+| 2000 |  |  | 2万年 | 1分钟 | 3秒 | 40毫秒 | 2毫秒 | 2毫秒 |  |  |  |
+| 4000 |  |  | 130万年 | 10分钟 | 26秒 | 160毫秒 | 6毫秒 | 5毫秒 |  |  |  |
+| 10000 |  |  | 3亿年 | 3小时 | 7分钟 | 1秒 | 40毫秒 | 20毫秒 | 1毫秒 | 1毫秒 |  |
+| 100000 |  |  | 300万亿年 | 115天 | 4天 | 2分钟 | 4秒 | 1秒 | 40毫秒 | 10毫秒 | 1毫秒 |
+| 1000000 |  |  |  | 300年 | 12年 | 3小时 | 7分钟 | 30秒 | 1秒 | 200毫秒 | 10毫秒 |
 
 ---
 
@@ -608,32 +657,6 @@
 
 ---
 
-## 复杂度与实现范围
-
-- 以下 `n` 始终表示棋盘边长；表中先统计 GF(2) 系数运算，机器字并行的加速另计。
-- 记 `M(n)` 为乘法成本。各阶段应独立核算：
-
-| 阶段 | 基本方法 | 快速方法与时间界 |
-|---|---|---|
-| `f/c` | 逐项递推 `O(n²)` | Fibonacci 倍增 `O(n)` |
-| `Y` | 逐行扩散 `O(n²)` | Laurent 分治、全 1 卷积与反射 `O(n log n)` |
-| `q/g` | 普通扩展 Euclid `O(n²)` | Half-GCD；通用上界 `O(M(n) log n)` |
-| `z=q(H)Y` | 重复扩散 `O(n²)` | 核展开与卷积 `O(n log n + M(n))` |
-| 奇异分支 `X` | 带状消元 `O((n-d_r)d_r)`，另计初始化 | 三角卷积求解本身 `O(M(r))`；另计结构变换，或采用商环路线 |
-| 首行验证 | 重复扩散 `O(n²)` | `c(H)X` 的核展开与卷积 `O(n log n + M(n))` |
-| 整盘生成与输出 | 逐行递推 | 显式逐格输出 `Θ(n²)` |
-
-- 本表列出可独立推导的通用上界；特殊目标的进一步简化及具体版本的复杂度，应以完整算法与实现为依据。
-
-### 输出与工作空间
-
-- 求首行和输出整盘是两个不同任务。多项式求解可追求亚二次时间，但逐格写出整盘仍需 `Θ(n²)`。
-- 首行总复杂度需包含多项式生成、`q/g`、右端作用、一般奇异分支和坐标变换；不能只凭乘法内核的复杂度判断整体。
-- 对适当实现，滚动行向量并复用递归缓冲区可维持线性工作空间。保存整盘需要 `O(n²)` 空间；保留的递归矩阵和扩域表示也应计入。
-- 固定字宽的 LongWord 打包主要降低常数。若要另列渐近的位并行加速因子，需要明确字运算模型。
-
----
-
 ## 可解性（自反 + 对称 ⇒ 必可解）
 
 ### 条件
@@ -782,6 +805,7 @@ https://github.com/openai/math/blob/main/README.md
 
 - Problem, observations and notation
 - Algorithm overview
+- Complexity and implementation scope
 - 1) Full brute force · `O(2^(n²) · n²)`
 - 2) First-row brute force · `O(2ⁿ · n²)`
 - 3) Superposition · `O(n⁶)`
@@ -792,7 +816,6 @@ https://github.com/openai/math/blob/main/README.md
 - 8) FFT · `O(n log² n log log n)`
 - 9) NTT · `O(n log² n)`
 - 10) Tensor method · `O(n log n log log n)`
-- Complexity and implementation scope
 - Solvability
 - Engineering tips and validation
 - References
@@ -859,6 +882,55 @@ https://github.com/openai/math/blob/main/README.md
 - Bounds below `O(n²)` concern first-row computation or the polynomial solving stage. Explicit full-board output still costs `Θ(n²)`.
 - The last five bounds depend on the multiplication model and on accelerating every remaining stage. FFT/NTT require their stated transform assumptions; the tensor-method entry uses the scalable word-RAM model described in Chapter 10.
 - These methods find a valid solution, without guaranteeing the minimum number of presses.
+
+---
+
+## Complexity and implementation scope
+
+- Throughout, `n` is the board side length. The tables first count GF(2) coefficient operations; word-level parallelism is accounted for separately.
+- Let `M(n)` be multiplication cost. Account for each stage independently:
+
+| Stage | Basic method | Fast method and time bound |
+|---|---|---|
+| `f/c` | Termwise recurrence, `O(n²)` | Fibonacci doubling, `O(n)` |
+| `Y` | Rowwise diffusion, `O(n²)` | Laurent divide and conquer, all-one convolution and reflection, `O(n log n)` |
+| `q/g` | Ordinary extended Euclid, `O(n²)` | Half-GCD; general upper bound `O(M(n) log n)` |
+| `z=q(H)Y` | Repeated diffusion, `O(n²)` | Kernel construction and convolution, `O(n log n + M(n))` |
+| Singular-branch `X` | Banded elimination, `O((n-d_r)d_r)`, plus initialization | Triangular convolution solve itself, `O(M(r))`; add structural conversion, or use the quotient-ring route |
+| First-row verification | Repeated diffusion, `O(n²)` | Kernel construction and convolution for `c(H)X`, `O(n log n + M(n))` |
+| Full-board generation and output | Rowwise recurrence | Explicit cell-by-cell output, `Θ(n²)` |
+
+- This table records independently derivable general bounds. Further simplifications for special targets and version-specific bounds require a complete algorithm and implementation.
+
+### Output and workspace
+
+- First-row computation and full-board output are different tasks. A fast polynomial solver can produce a first row in subquadratic time, while writing every board cell still takes `Θ(n²)`.
+- The first-row bound includes polynomial generation, `q/g`, application to the right-hand side, the general singular branch, and all coordinate conversions. A faster multiplication kernel alone does not establish the total bound.
+- Rolling row vectors and reused recursive buffers can keep workspace linear for suitable implementations. Storing the full board costs `O(n²)` space; retained recursion matrices and extension representations must also be counted.
+- Fixed-width LongWord packing mainly reduces constants. Any asymptotic word-parallel factor requires an explicit word-operation model.
+
+### Runtime comparison
+
+| n | `2^(n²)` | `2ⁿ` | `n⁶` | `n³` | `n³/w` | `n²` | `n²/w` | `n^(log₂ 3)` | `n^(log₂ 3)/w` | `n log n` | `n` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 10 ms |  |  |  |  |  |  |  |  |  |  |
+| 5 | 8 s |  |  |  |  |  |  |  |  |  |  |
+| 6 | 7 h |  |  |  |  |  |  |  |  |  |  |
+| 7 | 9 years |  | 1 ms |  |  |  |  |  |  |  |  |
+| 8 | 400,000 years |  | 2 ms |  |  |  |  |  |  |  |  |
+| 9 | 62 billion years |  | 5 ms |  |  |  |  |  |  |  |  |
+| 10 | 40 quadrillion years | 1 ms | 10 ms |  |  |  |  |  |  |  |  |
+| 20 |  | 4 s | 640 ms |  |  |  |  |  |  |  |  |
+| 40 |  | 200 days | 41 s | 1 ms |  |  |  |  |  |  |  |
+| 100 |  | 4 quintillion years | 3 h | 10 ms |  |  |  |  |  |  |  |
+| 200 |  |  | 7 days | 80 ms | 3 ms |  |  |  |  |  |  |
+| 400 |  |  | 1 year | 640 ms | 25 ms | 1 ms |  |  |  |  |  |
+| 1000 |  |  | 300 years | 10 s | 400 ms | 10 ms |  |  |  |  |  |
+| 2000 |  |  | 20,000 years | 1 min | 3 s | 40 ms | 2 ms | 2 ms |  |  |  |
+| 4000 |  |  | 1.3 million years | 10 min | 26 s | 160 ms | 6 ms | 5 ms |  |  |  |
+| 10000 |  |  | 300 million years | 3 h | 7 min | 1 s | 40 ms | 20 ms | 1 ms | 1 ms |  |
+| 100000 |  |  | 300 trillion years | 115 days | 4 days | 2 min | 4 s | 1 s | 40 ms | 10 ms | 1 ms |
+| 1000000 |  |  |  | 300 years | 12 years | 3 h | 7 min | 30 s | 1 s | 200 ms | 10 ms |
 
 ---
 
@@ -1377,32 +1449,6 @@ The **tensor method** is a short name for this theoretical approach. Tensors org
 - These manuscripts do not provide this Lights Out Pascal implementation. The bound `O_ε(n(log n)^(3/2+ε))` counts Half-GCD operations in the formal field-operation model; circuit construction, evaluation scheduling, coordinate conversions and the general singular branch still require separate implementation and analysis.
 - The integer bit-multiplication bound is not automatically a same-size GF(2) polynomial bound: direct integer packing usually requires extra spacing to prevent carries between coefficient slots.
 - OpenAI describes the collection as model-generated research manuscripts with varying verification status [28]. These theoretical results are reported as such, rather than as implemented or independently verified performance of this project.
-
----
-
-## Complexity and implementation scope
-
-- Throughout, `n` is the board side length. The tables first count GF(2) coefficient operations; word-level parallelism is accounted for separately.
-- Let `M(n)` be multiplication cost. Account for each stage independently:
-
-| Stage | Basic method | Fast method and time bound |
-|---|---|---|
-| `f/c` | Termwise recurrence, `O(n²)` | Fibonacci doubling, `O(n)` |
-| `Y` | Rowwise diffusion, `O(n²)` | Laurent divide and conquer, all-one convolution and reflection, `O(n log n)` |
-| `q/g` | Ordinary extended Euclid, `O(n²)` | Half-GCD; general upper bound `O(M(n) log n)` |
-| `z=q(H)Y` | Repeated diffusion, `O(n²)` | Kernel construction and convolution, `O(n log n + M(n))` |
-| Singular-branch `X` | Banded elimination, `O((n-d_r)d_r)`, plus initialization | Triangular convolution solve itself, `O(M(r))`; add structural conversion, or use the quotient-ring route |
-| First-row verification | Repeated diffusion, `O(n²)` | Kernel construction and convolution for `c(H)X`, `O(n log n + M(n))` |
-| Full-board generation and output | Rowwise recurrence | Explicit cell-by-cell output, `Θ(n²)` |
-
-- This table records independently derivable general bounds. Further simplifications for special targets and version-specific bounds require a complete algorithm and implementation.
-
-### Output and workspace
-
-- First-row computation and full-board output are different tasks. A fast polynomial solver can produce a first row in subquadratic time, while writing every board cell still takes `Θ(n²)`.
-- The first-row bound includes polynomial generation, `q/g`, application to the right-hand side, the general singular branch, and all coordinate conversions. A faster multiplication kernel alone does not establish the total bound.
-- Rolling row vectors and reused recursive buffers can keep workspace linear for suitable implementations. Storing the full board costs `O(n²)` space; retained recursion matrices and extension representations must also be counted.
-- Fixed-width LongWord packing mainly reduces constants. Any asymptotic word-parallel factor requires an explicit word-operation model.
 
 ---
 
