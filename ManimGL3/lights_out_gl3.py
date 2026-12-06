@@ -2569,21 +2569,25 @@ def hide_algo_time_table(scene, table=None, run_out=0.3, remove=True):
         scene._algo_time_table = None
     return table
 
-def show_poly_mul(scene, vec_p, vec_q, vec_f, vec_g, sz=SZ_DEFAULT):
+def show_poly_mul(scene, vec_p, vec_q, vec_f=None, vec_g=None, sz=SZ_DEFAULT):
     n_p = len(vec_p)
     n_q = len(vec_q)
-    n_f = len(vec_f)
-    n_g = len(vec_g)
+    if (vec_f is None) != (vec_g is None):
+        raise ValueError("模约简需要同时提供f和g")
+    reduce_mod = vec_f is not None
     prod_len = n_p + n_q - 1
     grid_p = make_grid(scene, n_p, 1, mat_l=[vec_p], btn_x=-(prod_len-n_p)*sz/2.0, lgt_x=-(prod_len-n_p)*sz/2.0, btn_y=(n_q+3)*sz/2.0, lgt_y=(n_q+3)*sz/2.0, btn_c=P_COLOR, lgt_c=P_COLOR, sz=sz)
     label_p = add_left_labels(scene, grid_p, ["p"], dx=sz, color=P_COLOR)
     grid_q = make_grid(scene, 1, n_q, mat_l=[[v] for v in vec_q], btn_x=-(prod_len/2.0+2.0)*sz, lgt_x=-(prod_len/2.0+2.0)*sz, btn_c=Q_COLOR, lgt_c=Q_COLOR, sz=sz)
     label_q = add_top_labels(scene, grid_q, ["q"], dy=sz, color=Q_COLOR)
     grid_g = make_grid(scene, prod_len, 1, mat_l=[[0]*prod_len], btn_y=-(n_q+3)*sz/2, lgt_y=-(n_q+3)*sz/2, btn_c=G_COLOR, lgt_c=G_COLOR, sz=sz)
-    label_g = add_left_labels(scene, grid_g, ["g"], dx=sz, color=G_COLOR)
-    grid_f = make_grid(scene, n_f, 1, mat_l=[vec_f], btn_y=-(n_q+5)*sz/2, lgt_y=-(n_q+5)*sz/2, btn_x=-(prod_len-n_f)*sz/2.0, lgt_x=-(prod_len-n_f)*sz/2.0, btn_c=F_COLOR, lgt_c=F_COLOR, sz=sz)
-    label_f = add_left_labels(scene, grid_f, ["f"], dx=sz, color=F_COLOR)
-    grid_f2 = make_grid(scene, prod_len, 1, mat_l=[vec_f], btn_y=-(n_q+5)*sz/2, lgt_y=-(n_q+5)*sz/2, btn_x=0, lgt_x=0, btn_c=F_COLOR, lgt_c=F_COLOR, sz=sz, show=False)
+    label_g = add_left_labels(scene, grid_g, ["g" if reduce_mod else "pq"], dx=sz, color=G_COLOR)
+    label_f = grid_f = None
+    if reduce_mod:
+        n_f = len(vec_f)
+        grid_f = make_grid(scene, n_f, 1, mat_l=[vec_f], btn_y=-(n_q+5)*sz/2, lgt_y=-(n_q+5)*sz/2, btn_x=-(prod_len-n_f)*sz/2.0, lgt_x=-(prod_len-n_f)*sz/2.0, btn_c=F_COLOR, lgt_c=F_COLOR, sz=sz)
+        label_f = add_left_labels(scene, grid_f, ["f"], dx=sz, color=F_COLOR)
+        grid_f2 = make_grid(scene, prod_len, 1, mat_l=[vec_f], btn_y=-(n_q+5)*sz/2, lgt_y=-(n_q+5)*sz/2, btn_x=0, lgt_x=0, btn_c=F_COLOR, lgt_c=F_COLOR, sz=sz, show=False)
     mid_rows = []
     for r in range(n_q):
         grid_row = make_grid(scene, n_p, 1, mat_l=[[0]*n_p], lgt_x=(r-(n_q-1)/2.0)*sz, btn_x=(r-(n_q-1)/2.0)*sz, btn_y=(n_q-1)*sz/2.0-r*sz, lgt_y=(n_q-1)*sz/2.0-r*sz, btn_c=X_COLOR, lgt_c=X_COLOR, sz=sz, rt=0.1)
@@ -2602,9 +2606,13 @@ def show_poly_mul(scene, vec_p, vec_q, vec_f, vec_g, sz=SZ_DEFAULT):
         mid_rows_p.append(grid_mid_p)
     for grid_mid_p in mid_rows_p:
         add_grid(scene, grid_mid_p, grid_g)
-    add_grid(scene, grid_f2, grid_g)
-    grid_g2 = make_grid(scene, (n_g-1), 1, mat_l=[vec_g], btn_y=-(n_q+3)*sz/2, lgt_y=-(n_q+3)*sz/2, btn_x=-(prod_len-(n_g-1))*sz/2.0, lgt_x=-(prod_len-(n_g-1))*sz/2.0, btn_c=G_COLOR, lgt_c=G_COLOR, sz=sz)
-    del_grids(scene, [grid_g])
+        if not reduce_mod: scene.wait(0.5)
+    grid_g2 = grid_g
+    if reduce_mod:
+        n_g = len(vec_g)
+        add_grid(scene, grid_f2, grid_g)
+        grid_g2 = make_grid(scene, (n_g-1), 1, mat_l=[vec_g], btn_y=-(n_q+3)*sz/2, lgt_y=-(n_q+3)*sz/2, btn_x=-(prod_len-(n_g-1))*sz/2.0, lgt_x=-(prod_len-(n_g-1))*sz/2.0, btn_c=G_COLOR, lgt_c=G_COLOR, sz=sz)
+        del_grids(scene, [grid_g])
     return label_q, label_p, label_g, label_f, grid_p, grid_q, mid_rows, mid_rows_cp, mid_rows_p, grid_g2, grid_f
 
 def clear_poly_mul(scene, ret):
@@ -3618,15 +3626,15 @@ def clear_demo(scene, ctx, rt=0.3):
     if ctx["objects"]: scene.play(*[FadeOut(obj) for obj in ctx["objects"]],run_time=rt)
     ctx["objects"],ctx["rows"],ctx["grids"] = [],[],[]
 
-def show_poly_transform(scene, vec, kind="square", split=None, precision=None, rt=0.7):
+def show_poly_transform(scene, vec, kind="square", split=None, precision=None, rt=0.7, name="A", color=P_COLOR):
     ctx = _gl3_context()
     a = list(vec)
-    source = _gl3_row(scene,ctx,a,"A",1.4,indices=True)
+    source = _gl3_row(scene,ctx,a,name,1.4,color=color,indices=True)
     if kind in ("split","merge"):
         m = split if split is not None else (len(a)+1)//2
         if not 0 < m < len(a): raise ValueError("拆分点必须位于向量内部")
-        low = _gl3_row(scene,ctx,[0]*m,"A低",0.1,F_COLOR,x=-2.5,visible=False)
-        high = _gl3_row(scene,ctx,[0]*(len(a)-m),"A高",0.1,Q_COLOR,x=2.5,visible=False)
+        low = _gl3_row(scene,ctx,[0]*m,name+"低",0.1,color,x=-2.5,visible=False)
+        high = _gl3_row(scene,ctx,[0]*(len(a)-m),name+"高",0.1,color,x=2.5,visible=False)
         cutx = (source["tiles"][m-1].get_center()[0]+source["tiles"][m].get_center()[0])/2
         cut = DashedLine(np.array([cutx,1.9,0]),np.array([cutx,0.9,0]),color=HL_COLOR_2)
         ctx["objects"].append(cut)
@@ -3635,19 +3643,19 @@ def show_poly_transform(scene, vec, kind="square", split=None, precision=None, r
         _gl3_transfer(scene,source,high,[(i,i-m) for i in range(m,len(a))],rt,arc=-0.25,keep=False)
         _gl3_text(scene,ctx,"切开系数行；高段的第0项对应原来的t^"+str(m),-1.6,size=23)
         if kind == "merge":
-            result = _gl3_row(scene,ctx,[0]*len(a),"合并",-0.9,X_COLOR,visible=False)
+            result = _gl3_row(scene,ctx,[0]*len(a),"合并",-0.9,color,visible=False)
             _gl3_transfer(scene,low,result,[(i,i) for i in range(m)],rt,arc=0.2,keep=False)
             _gl3_transfer(scene,high,result,[(i,i+m) for i in range(len(a)-m)],rt,arc=-0.2,keep=False)
             ctx["result"] = a
         else: ctx["result"] = (a[:m],a[m:])
     elif kind == "reverse":
-        result = _gl3_row(scene,ctx,[0]*len(a),"倒序",-0.3,X_COLOR,indices=True,visible=False)
+        result = _gl3_row(scene,ctx,[0]*len(a),"倒序",-0.3,color,indices=True,visible=False)
         for i in range(len(a)):
             _gl3_transfer(scene,source,result,[(i,len(a)-1-i)],rt/2,arc=0.4,keep=False)
         _gl3_text(scene,ctx,"a[i]搬到a[n-1-i]；倒序保留指定长度",-1.6)
         ctx["result"] = a[::-1]
     elif kind == "square":
-        result = _gl3_row(scene,ctx,[0]*(2*len(a)-1),"A平方",-0.3,X_COLOR,indices=True,visible=False)
+        result = _gl3_row(scene,ctx,[0]*(2*len(a)-1),name+"平方",-0.3,color,indices=True,visible=False)
         _gl3_transfer(scene,source,result,[(i,2*i) for i in range(len(a))],rt,arc=0.2,keep=False)
         odd = list(range(1,len(result["values"]),2))
         for j in odd: _gl3_set_tile(result,j,0)
@@ -3658,7 +3666,7 @@ def show_poly_transform(scene, vec, kind="square", split=None, precision=None, r
     elif kind == "truncate":
         k = precision if precision is not None else max(1,len(a)//2)
         if not 1 <= k <= len(a): raise ValueError("截断示例精度应在1和向量长度之间")
-        result = _gl3_row(scene,ctx,[0]*k,"低次保留",-0.3,X_COLOR,indices=True,visible=False)
+        result = _gl3_row(scene,ctx,[0]*k,"低次保留",-0.3,color,indices=True,visible=False)
         _gl3_transfer(scene,source,result,[(i,i) for i in range(k)],rt,keep=False)
         scene.play(*[FadeOut(source["tiles"][i],shift=RIGHT*0.8+DOWN*0.4) for i in range(k,len(a))],run_time=rt)
         _gl3_text(scene,ctx,"模t^"+str(k)+"：低次系数搬入结果，高次项移出画面",-1.6)
@@ -3666,46 +3674,43 @@ def show_poly_transform(scene, vec, kind="square", split=None, precision=None, r
     else: raise ValueError("未知系数变换")
     return ctx
 
-def show_poly_product(scene, vec_a, vec_b, mode="multiply", rt=0.4):
-    ctx = _gl3_context()
-    a,b = list(vec_a),list(vec_b)
-    if not a or not b: raise ValueError("输入不能为空")
-    n = len(a)+len(b)-1
-    ga = _gl3_row(scene,ctx,a,"A／核",1.6,P_COLOR)
-    gb = _gl3_row(scene,ctx,b,"B／输入",0.8,Q_COLOR)
-    out = _gl3_row(scene,ctx,[0]*n,"输出C",-1.2,X_COLOR,indices=True)
-    if mode == "multiply":
-        _gl3_text(scene,ctx,"系数相乘后落到次数i+j；落在同一格的两个1相互抵消",-2.1,size=22)
-        _gl3_product_terms(scene,ga,gb,out,rt)
-    elif mode == "convolution":
-        _gl3_text(scene,ctx,"将核倒序后滑动；重叠位置相乘，异或后落入一个输出格",-2.1,size=22)
-        sz = min(0.46,10.6/(n+len(a)))
-        # 同一坐标轴：核第i项在输出k时位于信号位置k-i。
-        axis_x = lambda j:(j-(len(b)-1)/2)*sz
-        signal = _gl3_row(scene,ctx,b,"信号",0.2,Y_COLOR,sz=sz)
-        scene.play(FadeOut(gb["root"]),run_time=rt)
-        slider = _gl3_row(scene,ctx,a,"滑动核",-0.45,F_COLOR,sz=sz)
-        scene.play(*[slider["tiles"][i].animate.move_to(np.array([axis_x(-i),-0.45,0])) for i in range(len(a))],FadeOut(slider["label"]),run_time=rt)
-        for k in range(n):
-            scene.play(*[slider["tiles"][i].animate.move_to(np.array([axis_x(k-i),-0.45,0])) for i in range(len(a))],run_time=rt)
-            pairs = [(i,k-i) for i in range(len(a)) if 0<=k-i<len(b)]
-            frames = _gl3_focus(scene,[slider["tiles"][i] for i,j in pairs]+[signal["tiles"][j] for i,j in pairs],rt/2)
-            value = 0
-            tokens = []
-            for i,j in pairs:
-                if a[i]&b[j]:
-                    t = slider["tiles"][i].copy()
-                    scene.add(t)
-                    tokens.append(t)
-            for t in tokens:
-                one = {"tiles":VGroup(t),"values":[1]}
-                _gl3_xor(scene,one,out,[(0,k)],rt)
-                scene.remove(t)
-                value ^= 1
-            if not tokens: _gl3_update(scene,out,out["values"],rt/2,[k])
-            _gl3_unfocus(scene,frames,rt/2)
-    else: raise ValueError("mode应为multiply/convolution")
-    ctx["result"] = out["values"][:]
+def show_poly_product(scene,vec_a,vec_b,mode="multiply",rt=0.55,names=("A","B","C"),colors=None,kernel_start=0,finite=False,context_note=""):
+    colors=colors or (P_COLOR,Q_COLOR,X_COLOR)
+    if mode=="convolution":
+        return _lesson_convolution(scene,vec_a,vec_b,names,colors,kernel_start,finite,context_note,rt)
+    if mode!="multiply": raise ValueError("mode应为multiply/convolution")
+    a,b=list(vec_a),list(vec_b)
+    length=len(a)+len(b)-1
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,context_note or "多项式乘法：每个部分积对应乘数的一项",2.45,size=23)
+    _lesson_line(scene,ctx,[(names[2]+"(t) = ",colors[2]),(names[0]+"(t) × ",colors[0]),(names[1]+"(t)",colors[1])],1.95)
+    source=_lesson_aligned_row(scene,ctx,a,names[0],1.2,length,colors[0])
+    _lesson_line(scene,ctx,names[1]+"(t)="+_gl3_poly(_gl3_int(b)),0.55,x=4.2,width=3.8,size=22)
+    out=_lesson_aligned_row(scene,ctx,[0]*length,names[2],-1.45,length,colors[2])
+    status=_lesson_line(scene,ctx,"先取乘数的一个非零项，生成一条移位部分积",-2.4,size=21)
+    partials=[]
+    nonzero=[j for j,bit in enumerate(b) if bit]
+    # 最多同时保留3条部分积；更多项时复用工作行，但输入和输出始终不动。
+    for number,j in enumerate(nonzero):
+        panel=_gl3_context()
+        y=0.35-number*0.65 if len(nonzero)<=3 else 0.0
+        partial=_lesson_aligned_row(scene,panel,[0]*length,"t^"+str(j)+names[0],y,length,colors[0],visible=False,indices=False)
+        _lesson_replace(scene,status,"乘数第"+str(j)+"项为1：将"+names[0]+"右移"+str(j)+"格，次数从i变成i+"+str(j),rt=rt/2)
+        _gl3_transfer(scene,source,partial,[(i,i+j) for i in range(len(a))],rt,arc=0)
+        for k in range(length): _gl3_set_tile(partial,k,partial["values"][k])
+        scene.wait(rt)
+        if len(nonzero)<=3:
+            ctx["objects"].extend(panel["objects"])
+            ctx["rows"].extend(panel["rows"])
+            partials.append(partial)
+        else:
+            _lesson_xor_columns(scene,partial,out,rt)
+            clear_demo(scene,panel)
+    for partial in partials:
+        _lesson_replace(scene,status,"同一列表示同一次数：竖直异或叠加，1 XOR 1 = 0",rt=rt/2)
+        _lesson_xor_columns(scene,partial,out,rt)
+    _lesson_replace(scene,status,names[2]+"(t) = "+_gl3_poly(_gl3_int(out["values"])),color=colors[2],rt=rt/2)
+    ctx["result"]=out["values"][:]
     return ctx
 
 def show_divide_conquer(scene, tree, max_depth=2, rt=0.5):
@@ -3751,16 +3756,16 @@ def _gl3_fib_step(scene, ctx, n, c=False, y=0.0, rt=0.45):
     width = k+1
     a = _gl3_row(scene,ctx,_gl3_vec(fk,width),"c[k]" if c else "f[k]",1.3+y,C_COLOR if c else F_COLOR)
     if not n&1:
-        b = _gl3_row(scene,ctx,_gl3_vec(fm,width),"前一项",0.55+y,Q_COLOR)
+        b = _gl3_row(scene,ctx,_gl3_vec(fm,width),"前一项",0.55+y,C_COLOR if c else F_COLOR)
         _gl3_xor(scene,b,a,rt=rt)
         label = Text("两项XOR",font=FONT_DEFAULT,font_size=21,color=a["color"]).move_to(a["label"].get_center())
         if label.get_width()>1.35: label.set_width(1.35)
         scene.play(Transform(a["label"],label),run_time=rt/2)
-    out = _gl3_row(scene,ctx,[0]*(n+1),"c新" if c else "f新",-0.65+y,X_COLOR,indices=True)
+    out = _gl3_row(scene,ctx,[0]*(n+1),"c新" if c else "f新",-0.65+y,C_COLOR if c else F_COLOR,indices=True)
     mapping = [(i,2*i+(1 if n&1 else 0)) for i in range(width) if 2*i+(1 if n&1 else 0)<=n]
     _gl3_transfer(scene,a,out,mapping,rt,arc=0.2)
     if n&1 and c:
-        temp = _gl3_row(scene,ctx,[0]*(n+1),"平方",0.2+y,Q_COLOR,visible=False)
+        temp = _gl3_row(scene,ctx,[0]*(n+1),"平方",0.2+y,C_COLOR,visible=False)
         _gl3_transfer(scene,a,temp,[(i,2*i) for i in range(width)],rt)
         _gl3_xor(scene,temp,out,rt=rt)
     for i,value in enumerate(out["values"]): _gl3_set_tile(out,i,value)
@@ -3791,18 +3796,18 @@ def show_fibonacci_double(scene, n, rt=0.5):
     return ctx
 
 # 一层Karatsuba的三个分支在画面上真实接收输入，并将结果移动回对应次数。
-def show_karatsuba(scene, vec_a, vec_b, depth=1, rt=0.5):
+def show_karatsuba(scene, vec_a, vec_b, depth=1, rt=0.5, names=("A","B"), colors=(P_COLOR,Q_COLOR)):
     a,b = _gl3_int(vec_a),_gl3_int(vec_b)
     n = max(len(vec_a),len(vec_b))
     m = (n+1)//2
     width = 2*m
     ctx = _gl3_context()
-    ga = _gl3_row(scene,ctx,_gl3_vec(a,width),"A",1.6,P_COLOR)
-    gb = _gl3_row(scene,ctx,_gl3_vec(b,width),"B",0.85,Q_COLOR)
+    ga = _gl3_row(scene,ctx,_gl3_vec(a,width),names[0],1.6,colors[0])
+    gb = _gl3_row(scene,ctx,_gl3_vec(b,width),names[1],0.85,colors[1])
     branches = []
     for index,(x,label) in enumerate([(-3.8,"低×低"),(0,"两段和相乘"),(3.8,"高×高")]):
-        sa = _gl3_row(scene,ctx,[0]*m,"",-0.1,F_COLOR,sz=0.38,x=x,visible=False)
-        sb = _gl3_row(scene,ctx,[0]*m,"",-0.8,Q_COLOR,sz=0.38,x=x,visible=False)
+        sa = _gl3_row(scene,ctx,[0]*m,"",-0.1,colors[0],sz=0.38,x=x,visible=False)
+        sb = _gl3_row(scene,ctx,[0]*m,"",-0.8,colors[1],sz=0.38,x=x,visible=False)
         _gl3_text(scene,ctx,label,-1.55,x=x,size=20,width=3.5)
         offset = m if index==2 else 0
         _gl3_transfer(scene,ga,sa,[(i+offset,i) for i in range(m)],rt)
@@ -3818,20 +3823,20 @@ def show_karatsuba(scene, vec_a, vec_b, depth=1, rt=0.5):
         # 可继续递归演示；depth=1时在叶节点逐项乘法，展示实际数据运算。
         if depth>1 and m>1:
             panel = show_karatsuba(scene,av,bv,depth-1,rt)
-        else: panel = show_poly_product(scene,av,bv,rt=rt*0.7)
+        else: panel = show_poly_product(scene,av,bv,rt=rt*0.7,names=(names[0]+"段",names[1]+"段","部分积"),colors=(colors[0],colors[1],R_COLOR))
         products.append(panel["result"][:])
         scene.wait(rt/2)
         clear_demo(scene,panel)
     p0,pm,p2 = products
-    r0 = _gl3_row(scene,ctx,p0,"P0",1.65,F_COLOR)
-    r2 = _gl3_row(scene,ctx,p2,"P2",0.9,Q_COLOR)
-    middle = _gl3_row(scene,ctx,pm,"Pm",0.15,Y_COLOR)
+    r0 = _gl3_row(scene,ctx,p0,"P0",1.65,WHITE)
+    r2 = _gl3_row(scene,ctx,p2,"P2",0.9,WHITE)
+    middle = _gl3_row(scene,ctx,pm,"Pm",0.15,WHITE)
     _gl3_xor(scene,r0,middle,rt=rt)
     _gl3_xor(scene,r2,middle,rt=rt)
-    label = Text("中间项",font=FONT_DEFAULT,font_size=21,color=Y_COLOR).move_to(middle["label"].get_center())
+    label = Text("中间项",font=FONT_DEFAULT,font_size=21,color=WHITE).move_to(middle["label"].get_center())
     scene.play(Transform(middle["label"],label),run_time=rt/2)
     _gl3_text(scene,ctx,"中间项 = Pm XOR P0 XOR P2；然后按次数错位相加",-2.05,size=22)
-    out = _gl3_row(scene,ctx,[0]*(4*m-1),"AB",-1.1,X_COLOR,indices=True)
+    out = _gl3_row(scene,ctx,[0]*(4*m-1),names[0]+names[1],-1.1,R_COLOR,indices=True)
     _gl3_xor(scene,r0,out,[(i,i) for i in range(len(p0))],rt)
     _gl3_xor(scene,middle,out,[(i,i+m) for i in range(len(pm))],rt)
     _gl3_xor(scene,r2,out,[(i,i+2*m) for i in range(len(p2))],rt)
@@ -3847,99 +3852,152 @@ def _gl3_visible_multiply(scene, ctx, a, b, length, title, rt=0.4):
     _gl3_product_terms(scene,ga,gb,out,rt)
     return out
 
-def show_newton_inverse(scene, vec_p, precision, rt=0.4):
-    p = _gl3_int(vec_p)
+def show_newton_inverse(scene,vec_p,precision,rt=0.5,name="P",color=P_COLOR,result_name="G",case_note=""):
+    p=_gl3_int(vec_p)
     _gl3_inverse(p,precision)
-    ctx = _gl3_context()
-    g,k = 1,1
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,case_note or "截断求逆：从低次项开始逐步提高正确精度",2.55,size=23)
+    _lesson_line(scene,ctx,[("目标：",WHITE),(name+" × "+result_name+" = 1 (mod t^"+str(precision)+")",color)],2.05)
+    width=precision
+    pvec=_gl3_vec(p,width)
+    rp=_lesson_aligned_row(scene,ctx,pvec,name,1.3,width,color,sz=0.5)
+    rg=_lesson_aligned_row(scene,ctx,[1]+[0]*(width-1),result_name,0.5,width,WHITE,sz=0.5)
+    check=_lesson_aligned_row(scene,ctx,pvec,"乘积检查",-0.3,width,WHITE,sz=0.5)
+    equation=_lesson_line(scene,ctx,"常数项为1，所以先取 "+result_name+"=1，正确精度k=1",-1.8,size=22)
+    status=_lesson_line(scene,ctx,"亮框内必须是1,0,0,...；框外允许有误差",-2.55,size=21)
+    k,g=1,1
+    bracket=_gl3_focus(scene,[check["tiles"][0]],rt/2)
     while k<precision:
-        new_k = min(2*k,precision)
-        panel = _gl3_context()
-        _gl3_text(scene,panel,"Newton：精度 "+str(k)+" → "+str(new_k),2.05)
-        old = _gl3_row(scene,panel,_gl3_vec(g,k),"G旧",1.2,Q_COLOR)
-        squared = _gl3_row(scene,panel,[0]*(2*k-1),"G旧平方",-0.1,C_COLOR,indices=True)
-        _gl3_transfer(scene,old,squared,[(i,2*i) for i in range(k)],rt)
-        for i in range(1,2*k-1,2): _gl3_set_tile(squared,i,0)
-        _gl3_text(scene,panel,"先将G旧每个系数搬到偶数指数，奇数位置补0",-1.5,size=24)
+        new_k=min(2*k,precision)
+        _lesson_replace(scene,equation,"精度 "+str(k)+" → "+str(new_k)+"："+result_name+"新 = "+name+" × ("+result_name+"旧)^2 mod t^"+str(new_k),size=21,rt=rt/2)
+        old=_gl3_vec(g,width)
+        square=[0]*width
+        for i,bit in enumerate(old):
+            if 2*i<new_k: square[2*i]=bit
+        _lesson_replace(scene,status,"第一步：平方把第i项搬到第2i项；GF(2)的交叉项全部抵消",size=20,rt=rt/2)
+        panel=_gl3_context()
+        squared=_lesson_aligned_row(scene,panel,[0]*width,result_name+"旧平方",-1.1,width,WHITE,sz=0.5,visible=False,indices=False)
+        _gl3_transfer(scene,rg,squared,[(i,2*i) for i in range(k) if 2*i<new_k],rt,arc=0)
+        for i in range(width): _gl3_set_tile(squared,i,square[i],empty=i>=new_k)
         scene.wait(rt)
-        clear_demo(scene,panel)
-        panel = _gl3_context()
-        out = _gl3_visible_multiply(scene,panel,_gl3_vec(p&((1<<new_k)-1),new_k),_gl3_vec(_gl3_mul(g,g),2*k-1),new_k,"G新 = P × G旧平方，截断到 "+str(new_k)+"项",rt*0.7)
-        g = _gl3_int(out["values"])
-        clear_demo(scene,panel)
-        panel = _gl3_context()
-        check = _gl3_mul(p,g)&((1<<precision)-1)
-        row = _gl3_row(scene,panel,_gl3_vec(check,precision),"P G新",0.4,X_COLOR,indices=True)
-        brace = _gl3_focus(scene,[row["tiles"][i] for i in range(new_k)],rt)
-        _gl3_text(scene,panel,"正确区间扩展到 "+str(new_k)+" 项：1,0,0,...",-1.1)
+        # 源、逆及乘积检查保持原位；工作条只在同一次数轴下展开。
+        _lesson_replace(scene,status,"第二步：按平方中的非零项，移位叠加"+name+"；只保留前"+str(new_k)+"项",size=20,rt=rt/2)
+        for i in range(width): _gl3_set_tile(rg,i,0,empty=True)
+        newg=0
+        result=[0]*width
+        for j,bit in enumerate(square):
+            if not bit: continue
+            values=_gl3_vec((p<<j)&((1<<new_k)-1),width)
+            _lesson_replace(scene,status,result_name+"旧平方的第"+str(j)+"项为1："+name+"右移"+str(j)+"格，贡献 "+_gl3_poly(_gl3_int(values)),size=20,rt=rt/2)
+            selected=_gl3_focus(scene,[squared["tiles"][j]],rt/3)
+            moving=VGroup(*[rp["tiles"][i].copy() for i in range(new_k-j)])
+            scene.add(moving)
+            scene.play(moving.animate.shift(RIGHT*rp["sz"]*j+DOWN*0.8),run_time=rt)
+            for i,value in enumerate(values): result[i]^=value
+            scene.play(*[Transform(rg["tiles"][i],_gl3_tile(result[i],rg["tiles"][i].get_center(),rg["sz"],WHITE)) for i in range(new_k)],FadeOut(moving),run_time=rt)
+            rg["values"]=result[:]
+            _gl3_unfocus(scene,selected,rt/3)
+        g=_gl3_int(result)
+        clear_demo(scene,panel,rt/2)
+        k=new_k
+        product=_gl3_vec(_gl3_mul(p,g)&((1<<width)-1),width)
+        _gl3_update(scene,check,product,rt)
+        _gl3_unfocus(scene,bracket,rt/2)
+        bracket=_gl3_focus(scene,[check["tiles"][i] for i in range(k)],rt/2)
+        _lesson_replace(scene,status,"检查：前"+str(k)+"项现在是1,0,0,...，所以逆正确到模t^"+str(k),size=21,rt=rt/2)
         scene.wait(rt)
-        _gl3_unfocus(scene,brace,rt)
-        clear_demo(scene,panel)
-        k = new_k
-    _gl3_row(scene,ctx,_gl3_vec(g,precision),"截断逆G",0.5,Q_COLOR,indices=True)
-    _gl3_text(scene,ctx,"P G = 1 mod t^"+str(precision),-0.6)
-    ctx["result"] = _gl3_vec(g,precision)
+    _gl3_unfocus(scene,bracket,rt/2)
+    _lesson_replace(scene,equation,result_name+" = "+_gl3_poly(g)+" (mod t^"+str(precision)+")",color=WHITE,size=23,rt=rt/2)
+    ctx["result"]=_gl3_vec(g,precision)
     return ctx
 
 # 长除法：除数实体先对齐最高项，再落入余式发生XOR；商的相应位置随之点亮。
-def _gl3_long_division(scene, vec_a, vec_b, rt=0.45):
-    a,b = _gl3_int(vec_a),_gl3_int(vec_b)
+def _gl3_long_division(scene,vec_a,vec_b,rt=0.55,names=("A","B","Q","R"),colors=None,context_note=""):
+    a,b=_gl3_int(vec_a),_gl3_int(vec_b)
     if not b: raise ValueError("除数不能为0")
-    ctx = _gl3_context()
-    width = max(len(vec_a),len(vec_b))
-    rem = _gl3_row(scene,ctx,_gl3_vec(a,width),"余式",1.35,F_COLOR,indices=True)
-    den = _gl3_row(scene,ctx,_gl3_vec(b,b.bit_length()),"B",0.45,Q_COLOR)
-    qw = max(1,a.bit_length()-b.bit_length()+1)
-    quot = _gl3_row(scene,ctx,[0]*qw,"商Q",-1.2,X_COLOR,indices=True)
-    aligned = _gl3_row(scene,ctx,[0]*width,"对齐B",-0.4,Q_COLOR,visible=False)
-    note = _gl3_text(scene,ctx,"将B移动到最高次项正下方，再异或消去",-2.0,size=23)
-    cur,q = a,0
+    colors=colors or (F_COLOR,P_COLOR,Q_COLOR,G_COLOR)
+    ctx=_gl3_context()
+    width=max(len(vec_a),len(vec_b))
+    sz=min(0.58,9.5/width)
+    _lesson_line(scene,ctx,context_note or "长除法：让除数最高项对齐余式最高项",2.5,size=23)
+    _lesson_line(scene,ctx,[(names[0]+" = ",colors[0]),(names[1]+" × ",colors[1]),(names[2]+" + ",colors[2]),(names[3],colors[3])],2.0)
+    original=_lesson_aligned_row(scene,ctx,vec_a,names[0]+"原式",1.3,width,colors[0],sz)
+    rem=_lesson_aligned_row(scene,ctx,vec_a,"当前余式",0.45,width,colors[0],sz)
+    shifted=_lesson_aligned_row(scene,ctx,[0]*width,"对齐除数",-0.4,width,colors[1],sz,visible=False,indices=False)
+    quotient=_gl3_row(scene,ctx,[0]*max(1,a.bit_length()-b.bit_length()+1),names[2],-1.45,colors[2],sz=sz,visible=False,indices=True)
+    equation=_lesson_line(scene,ctx,names[1]+"(t)="+_gl3_poly(b),-2.2,size=22)
+    status=_lesson_line(scene,ctx,"最高次项相除，确定商的一项；不移动被除数和次数轴",-2.7,size=19)
+    cur,q=a,0
+    history=[]
     while cur and cur.bit_length()>=b.bit_length():
-        shift = cur.bit_length()-b.bit_length()
-        for i in range(width): _gl3_set_tile(aligned,i,0,empty=True)
-        _gl3_transfer(scene,den,aligned,[(i,i+shift) for i in range(b.bit_length())],rt)
-        frame = _gl3_focus(scene,[aligned["tiles"][shift+b.bit_length()-1],rem["tiles"][cur.bit_length()-1]],rt/2)
-        _gl3_xor(scene,aligned,rem,rt=rt)
-        q ^= 1<<shift
-        cur ^= b<<shift
-        _gl3_update(scene,quot,_gl3_vec(q,qw),rt,[shift])
-        _gl3_unfocus(scene,frame,rt/2)
-    ctx["result"] = (_gl3_vec(q),_gl3_vec(cur))
+        shift=cur.bit_length()-b.bit_length()
+        _lesson_replace(scene,status,"deg(余式)="+str(cur.bit_length()-1)+"，deg("+names[1]+")="+str(b.bit_length()-1)+"，所以商新增 t^"+str(shift),size=20,rt=rt/2)
+        for i in range(width): _gl3_set_tile(shifted,i,0,empty=True)
+        partial=_gl3_vec(b<<shift,width)
+        # 同一行先展示未移位B，再整体右移到对齐位置。
+        for i in range(b.bit_length()): _gl3_set_tile(shifted,i,(b>>i)&1)
+        moving=VGroup(*[shifted["tiles"][i].copy() for i in range(b.bit_length())])
+        scene.add(moving)
+        for i in range(width): _gl3_set_tile(shifted,i,0,empty=True)
+        scene.play(moving.animate.shift(RIGHT*sz*shift),run_time=rt)
+        for i in range(width): _gl3_set_tile(shifted,i,partial[i])
+        scene.remove(moving)
+        frames=_gl3_focus(scene,[rem["tiles"][cur.bit_length()-1],shifted["tiles"][cur.bit_length()-1]],rt/2)
+        new=cur^(b<<shift)
+        _lesson_replace(scene,equation,"t^"+str(shift)+"·"+names[1]+"对齐最高项t^"+str(cur.bit_length()-1)+"；消去后余式="+_gl3_poly(new),size=21,rt=rt/2)
+        _lesson_xor_columns(scene,shifted,rem,rt*0.65)
+        q^=1<<shift
+        _gl3_set_tile(quotient,shift,1)
+        history.append((cur,shift,new))
+        cur=new
+        scene.wait(rt)
+        _gl3_unfocus(scene,frames,rt/2)
+    for i in range(len(quotient["values"])): _gl3_set_tile(quotient,i,(q>>i)&1)
+    _lesson_replace(scene,status,"余式次数已经小于除数次数，停止；"+names[2]+"="+_gl3_poly(q)+"，"+names[3]+"="+_gl3_poly(cur),size=20,color=colors[3],rt=rt/2)
+    _lesson_replace(scene,equation,names[0]+" = "+names[1]+"·("+_gl3_poly(q)+") + ("+_gl3_poly(cur)+")",size=21,rt=rt/2)
+    ctx["result"],ctx["history"] = (_gl3_vec(q),_gl3_vec(cur)),history
     return ctx
 
-def show_poly_division(scene, vec_a, vec_b, mode="long", rt=0.45):
-    if mode=="long": return _gl3_long_division(scene,vec_a,vec_b,rt)
+def show_poly_division(scene,vec_a,vec_b,mode="long",rt=0.55,names=("A","B","Q","R"),colors=None,case_note=""):
+    if mode=="long": return _gl3_long_division(scene,vec_a,vec_b,rt,names,colors,case_note)
     if mode!="fast": raise ValueError("mode应为long/fast")
-    a,b = _gl3_int(vec_a),_gl3_int(vec_b)
-    q,r = _gl3_divmod(a,b)
-    if a.bit_length()<b.bit_length(): return _gl3_long_division(scene,vec_a,vec_b,rt)
-    m,n = a.bit_length()-1,b.bit_length()-1
-    d = m-n+1
-    for values in (_gl3_vec(a,m+1),_gl3_vec(b,n+1)):
-        panel = show_poly_transform(scene,values,"reverse",rt=rt)
-        scene.wait(rt)
-        clear_demo(scene,panel)
-    ar,br = _gl3_vec(a,m+1)[::-1],_gl3_vec(b,n+1)[::-1]
-    panel = show_newton_inverse(scene,br,d,rt)
-    inverse = panel["result"][:]
+    a,b=_gl3_int(vec_a),_gl3_int(vec_b)
+    q,r=_gl3_divmod(a,b)
+    if a.bit_length()<b.bit_length(): return _gl3_long_division(scene,vec_a,vec_b,rt,names,colors,case_note)
+    colors=colors or (F_COLOR,G_COLOR,WHITE,R_COLOR)
+    d=a.bit_length()-b.bit_length()+1
+    panel=_lesson_reverse_pair(scene,vec_a,vec_b,names,colors,rt)
+    ar,br=panel["result"]
+    scene.wait(rt)
     clear_demo(scene,panel)
-    panel = _gl3_context()
-    qr = _gl3_visible_multiply(scene,panel,ar,inverse,d,"Q倒序 = A倒序 × B倒序的截断逆",rt)
-    qr_values = qr["values"][:]
+    panel=show_newton_inverse(scene,br,d,rt,name=names[1]+"倒序",color=colors[1],result_name="u",case_note="② "+(case_note or "快速除法")+"：求倒序除数的逆u，精度只需商的"+str(d)+"项")
+    inverse=panel["result"][:]
     clear_demo(scene,panel)
-    panel = show_poly_transform(scene,qr_values,"reverse",rt=rt)
+    panel=_gl3_context()
+    _lesson_line(scene,panel,"③ 倒序商 = 倒序被除数 × u，只保留低"+str(d)+"项",2.55,size=22)
+    qr=_lesson_multiply_panel(scene,panel,ar,inverse,d,(names[0]+"倒序","u",names[2]+"倒序"),(colors[0],WHITE,colors[2]),rt=rt)
+    _lesson_line(scene,panel,"前一步已经得到 u="+_gl3_poly(_gl3_int(inverse)), -2.3,size=21)
+    scene.wait(rt)
     clear_demo(scene,panel)
-    panel = show_poly_product(scene,vec_b,_gl3_vec(q,d),rt=rt)
-    prod_values = panel["result"][:]
+    panel=show_poly_transform(scene,qr,"reverse",rt=rt,name=names[2]+"倒序",color=colors[2])
+    _lesson_line(scene,panel,"④ 按商的固定长度倒序，恢复 "+names[2]+"；即使是回文，也保留倒序这一步",2.45,size=22)
+    scene.wait(rt)
     clear_demo(scene,panel)
-    ctx = _gl3_context()
-    length = max(len(vec_a),len(prod_values))
-    prod = _gl3_row(scene,ctx,prod_values+[0]*(length-len(prod_values)),"BQ",1.2,Q_COLOR)
-    rem = _gl3_row(scene,ctx,list(vec_a)+[0]*(length-len(vec_a)),"A → R",-0.1,F_COLOR,indices=True)
-    _gl3_xor(scene,prod,rem,rt=rt)
-    _gl3_row(scene,ctx,_gl3_vec(q,d),"商Q",-1.15,X_COLOR)
-    _gl3_text(scene,ctx,"最后让BQ落入A，逐项XOR，剩下的就是余数R",-2.0,size=23)
-    ctx["result"] = (_gl3_vec(q),_gl3_vec(r))
+    panel=show_poly_product(scene,_gl3_trim(vec_b),_gl3_vec(q,d),rt=rt,names=(names[1],names[2],names[1]+names[2]),colors=(colors[1],colors[2],colors[0]),context_note="⑤-a 先按刚求出的商计算除数×商，再与原式异或恢复余数")
+    scene.wait(rt)
+    clear_demo(scene,panel)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"⑤ 恢复余数："+names[3]+" = "+names[0]+" XOR "+names[1]+names[2],2.55,size=23)
+    width=max(len(vec_a),len(vec_b)+max(1,q.bit_length())-1)
+    ra=_lesson_aligned_row(scene,ctx,vec_a,names[0],1.3,width,colors[0])
+    product=_gl3_mul(b,q)
+    mulrow=_lesson_aligned_row(scene,ctx,_gl3_vec(product),names[1]+names[2],0.3,width,colors[1])
+    out=_lesson_aligned_row(scene,ctx,[0]*width,names[3],-0.8,width,colors[3],visible=False)
+    _gl3_transfer(scene,ra,out,[(i,i) for i in range(width)],rt,arc=0)
+    _lesson_xor_columns(scene,mulrow,out,rt)
+    _lesson_line(scene,ctx,names[2]+"="+_gl3_poly(q)+"；"+names[3]+"="+_gl3_poly(r)+"；验证："+names[0]+"="+names[1]+names[2]+"+"+names[3],-1.8,size=22)
+    _lesson_line(scene,ctx,"u只是模t的幂求得的辅助逆，不能与上一集的q混称",-2.4,size=20)
+    ctx["result"]=(_gl3_vec(q),_gl3_vec(r))
     return ctx
 
 # 矩阵作用不直接赋结果：把输入按矩阵中多项式的每个非零项移位，逐项XOR进输出。
@@ -3951,16 +4009,16 @@ def _gl3_matrix_flow(scene, a, b, matrix, note, rt=0.4):
     _gl3_text(scene,ctx,note,2.35,size=22)
     _gl3_text(scene,ctx,"M = [ "+_gl3_poly(matrix[0][0])+", "+_gl3_poly(matrix[0][1])+" ; "+_gl3_poly(matrix[1][0])+", "+_gl3_poly(matrix[1][1])+" ]",1.9,size=20)
     ra = _gl3_row(scene,ctx,_gl3_vec(a,max(1,a.bit_length())),"A",1.35,F_COLOR,sz=sz)
-    rb = _gl3_row(scene,ctx,_gl3_vec(b,max(1,b.bit_length())),"B",0.65,Q_COLOR,sz=sz)
-    rc = _gl3_row(scene,ctx,[0]*width,"A新",-1.05,X_COLOR,sz=sz)
-    rd = _gl3_row(scene,ctx,[0]*width,"B新",-1.8,Z_COLOR,sz=sz)
+    rb = _gl3_row(scene,ctx,_gl3_vec(b,max(1,b.bit_length())),"B",0.65,P_COLOR,sz=sz)
+    rc = _gl3_row(scene,ctx,[0]*width,"A新",-1.05,R_COLOR,sz=sz)
+    rd = _gl3_row(scene,ctx,[0]*width,"B新",-1.8,WHITE,sz=sz)
     for j,dst in enumerate((rc,rd)):
         for i,src in enumerate((ra,rb)):
             p = matrix[i][j]
             for shift in range(p.bit_length()):
                 if not (p>>shift)&1: continue
                 panel = _gl3_context()
-                temp = _gl3_row(scene,panel,[0]*width,"移位贡献",-0.15,C_COLOR,sz=sz,visible=False)
+                temp = _gl3_row(scene,panel,[0]*width,"移位贡献",-0.15,WHITE,sz=sz,visible=False)
                 _gl3_text(scene,panel,("A" if i==0 else "B")+" × t^"+str(shift)+" → "+("A新" if j==0 else "B新"),-0.6,size=20)
                 _gl3_transfer(scene,src,temp,[(k,k+shift) for k in range(len(src["values"])) if k+shift<width],rt)
                 _gl3_xor(scene,temp,dst,rt=rt)
@@ -3988,9 +4046,9 @@ def _gl3_half_call(scene, a, b, depth, rt):
     _gl3_text(scene,panel,"Half-GCD：截取高次部分，目标deg(B)<"+str(m),2.1,size=23)
     width = max(a.bit_length(),b.bit_length())
     ra = _gl3_row(scene,panel,_gl3_vec(a,width),"完整A",1.3,F_COLOR,indices=True)
-    rb = _gl3_row(scene,panel,_gl3_vec(b,width),"完整B",0.55,Q_COLOR,indices=True)
+    rb = _gl3_row(scene,panel,_gl3_vec(b,width),"完整B",0.55,P_COLOR,indices=True)
     hi_a = _gl3_row(scene,panel,[0]*(width-m),"高A",-0.4,F_COLOR,visible=False)
-    hi_b = _gl3_row(scene,panel,[0]*(width-m),"高B",-1.15,Q_COLOR,visible=False)
+    hi_b = _gl3_row(scene,panel,[0]*(width-m),"高B",-1.15,P_COLOR,visible=False)
     _gl3_transfer(scene,ra,hi_a,[(i,i-m) for i in range(m,width)],rt)
     _gl3_transfer(scene,rb,hi_b,[(i,i-m) for i in range(m,width)],rt)
     packed = VGroup(hi_a["tiles"].copy(),hi_b["tiles"].copy())
@@ -4062,9 +4120,9 @@ def _gl3_expand_kernel(scene, polynomial, rt=0.35):
     clear_demo(scene,ctx)
     return result
 
-def _gl3_reflect(scene, ctx, raw, low, n, rt):
-    source = _gl3_row(scene,ctx,raw,"无限线",1.3,Z_COLOR,start=low,indices=True)
-    target = _gl3_row(scene,ctx,[0]*n,"有限棋盘",-0.8,X_COLOR,indices=True)
+def _gl3_reflect(scene, ctx, raw, low, n, rt, out_name="有限棋盘", out_color=X_COLOR, src_color=Z_COLOR):
+    source = _gl3_row(scene,ctx,raw,"无限W",1.3,src_color,start=low,indices=True)
+    target = _gl3_row(scene,ctx,[0]*n,out_name,-0.8,out_color,indices=True)
     _gl3_transfer(scene,source,target,[(i-low,i) for i in range(n)],rt)
     sz = source["sz"]
     for axis in (-1,n):
@@ -4074,9 +4132,11 @@ def _gl3_reflect(scene, ctx, raw, low, n, rt):
             ctx["objects"].append(line)
             scene.play(ShowCreation(line),run_time=rt)
     _gl3_text(scene,ctx,"两条虚线是零边界；外侧系数沿反射路径回到棋盘并XOR",-1.9,size=23)
+    status=_lesson_line(scene,ctx,"先复制棋盘内部分，再逐一处理边界外的非零项",-2.5,size=20)
     for pos in range(low,low+len(raw)):
         if 0<=pos<n or pos in (-1,n) or not raw[pos-low]: continue
         j = -2-pos if pos<-1 else 2*n-pos
+        _lesson_replace(scene,status,"W["+str(pos)+"]=1反射到位置"+str(j)+"；"+out_name+"["+str(j)+"]="+str(target["values"][j])+" XOR 1 = "+str(target["values"][j]^1),size=21)
         tile = source["tiles"][pos-low]
         token = tile.copy()
         scene.add(token)
@@ -4130,7 +4190,7 @@ def _gl3_toeplitz(scene, kernel, z, rt=0.4):
     ctx["result"] = out["values"][:]
     return ctx
 
-def show_kernel_operator(scene, kernel, vec, mode="forward", polynomial=None, rt=0.4):
+def _gl3_kernel_operator_legacy(scene, kernel, vec, mode="forward", polynomial=None, rt=0.4):
     v = list(vec)
     n = len(v)
     if not n: raise ValueError("输入不能为空")
@@ -4188,19 +4248,22 @@ def show_kernel_operator(scene, kernel, vec, mode="forward", polynomial=None, rt
 # 一个蝶形：v先经过乘旋转因子w的节点，再分成加/减两路，分别与u合并后落入输出。
 def _gl3_butterfly(scene, src, dst, i, k, weighted, plus, minus, w, rt):
     panel = _gl3_context()
+    _lesson_line(scene,panel,"当前蝶形：输入位置 "+str(i)+" 和 "+str(k)+"；上方输入固定，下方只填这两个输出格",-2.0,size=19)
+    expression="("+_gl3_fmt(src["values"][i])+") ± ("+_gl3_fmt(w)+")·("+_gl3_fmt(src["values"][k])+") → "+_gl3_fmt(plus)+" , "+_gl3_fmt(minus)
+    _lesson_line(scene,panel,expression,-2.5,size=20)
     gate = _gl3_text(scene,panel,"× ("+_gl3_fmt(w)+")",0.15,x=0,size=20,width=3.0)
     add = _gl3_text(scene,panel,"+",-0.45,x=-2.0,size=26)
     sub = _gl3_text(scene,panel,"−",-0.45,x=2.0,size=26)
     ui,vi = src["tiles"][i].copy(),src["tiles"][k].copy()
     scene.add(ui,vi)
     scene.play(ui.animate.move_to(np.array([-3.1,0.2,0])),vi.animate.move_to(np.array([0,0.65,0])),run_time=rt)
-    weighted_tile = _gl3_tile(weighted,np.array([0,-0.1,0]),src["sz"],Q_COLOR)
+    weighted_tile = _gl3_tile(weighted,np.array([0,-0.1,0]),src["sz"],src["color"])
     scene.play(Transform(vi,weighted_tile),run_time=rt)
     u2,v2 = ui.copy(),vi.copy()
     scene.add(u2,v2)
     scene.play(ui.animate.move_to(np.array([-2.5,-0.45,0])),vi.animate.move_to(np.array([-1.5,-0.45,0])),u2.animate.move_to(np.array([1.5,-0.45,0])),v2.animate.move_to(np.array([2.5,-0.45,0])),run_time=rt)
-    plus_tile = _gl3_tile(plus,np.array([-2,-0.45,0]),dst["sz"],X_COLOR)
-    minus_tile = _gl3_tile(minus,np.array([2,-0.45,0]),dst["sz"],X_COLOR)
+    plus_tile = _gl3_tile(plus,np.array([-2,-0.45,0]),dst["sz"],dst["color"])
+    minus_tile = _gl3_tile(minus,np.array([2,-0.45,0]),dst["sz"],dst["color"])
     scene.play(Transform(ui,plus_tile),FadeOut(vi),Transform(u2,minus_tile),FadeOut(v2),run_time=rt)
     scene.play(ui.animate.move_to(dst["tiles"][i].get_center()),u2.animate.move_to(dst["tiles"][k].get_center()),run_time=rt)
     _gl3_set_tile(dst,i,plus)
@@ -4208,7 +4271,7 @@ def _gl3_butterfly(scene, src, dst, i, k, weighted, plus, minus, w, rt):
     scene.remove(ui,vi,u2,v2)
     clear_demo(scene,panel,rt/2)
 
-def _gl3_transform_flow(scene, values, method, inverse, name, rt):
+def _gl3_transform_flow(scene, values, method, inverse, name, rt, color=F_COLOR):
     result,stages = _gl3_transform(values,inverse=inverse,method=method)
     n = len(values)
     bits = n.bit_length()-1
@@ -4216,8 +4279,8 @@ def _gl3_transform_flow(scene, values, method, inverse, name, rt):
     for stage,current,pairs in stages:
         ctx = _gl3_context()
         _gl3_text(scene,ctx,name+"："+stage,2.05,size=24)
-        src = _gl3_numbers(scene,ctx,previous,"输入",1.2,F_COLOR)
-        dst = _gl3_numbers(scene,ctx,[0]*n,"输出",-1.25,X_COLOR,visible=False)
+        src = _gl3_numbers(scene,ctx,previous,"输入",1.2,color)
+        dst = _gl3_numbers(scene,ctx,[0]*n,"输出",-1.25,color,visible=False)
         if stage=="位倒序":
             permutation = [int(format(i,"0"+str(bits)+"b")[::-1],2) for i in range(n)] if n>1 else [0]
             _gl3_transfer(scene,src,dst,[(permutation[i],i) for i in range(n)],rt*2,arc=0.35)
@@ -4248,16 +4311,16 @@ def _gl3_transform_flow(scene, values, method, inverse, name, rt):
         previous = current[:]
     return result
 
-def show_transform_multiply(scene, vec_a, vec_b, method="fft", rt=0.3):
+def show_transform_multiply(scene, vec_a, vec_b, method="fft", rt=0.3, names=("A","B"), colors=(P_COLOR,Q_COLOR), output_name="乘积", output_color=R_COLOR):
     if not vec_a or not vec_b or any(v not in (0,1) for v in list(vec_a)+list(vec_b)): raise ValueError("教学例子使用非空GF(2)系数向量")
     n = 1
     while n<len(vec_a)+len(vec_b)-1: n*=2
     if n>16: raise ValueError("动画示例限变换长度<=16")
     panel = _gl3_context()
-    ga = _gl3_row(scene,panel,vec_a,"A",1.5,F_COLOR)
-    gb = _gl3_row(scene,panel,vec_b,"B",0.75,Q_COLOR)
-    za = _gl3_row(scene,panel,[0]*n,"A补零",-0.1,F_COLOR,visible=False)
-    zb = _gl3_row(scene,panel,[0]*n,"B补零",-0.95,Q_COLOR,visible=False)
+    ga = _gl3_row(scene,panel,vec_a,names[0],1.5,colors[0])
+    gb = _gl3_row(scene,panel,vec_b,names[1],0.75,colors[1])
+    za = _gl3_row(scene,panel,[0]*n,names[0]+"补零",-0.1,colors[0],visible=False)
+    zb = _gl3_row(scene,panel,[0]*n,names[1]+"补零",-0.95,colors[1],visible=False)
     _gl3_transfer(scene,ga,za,[(i,i) for i in range(len(vec_a))],rt)
     _gl3_transfer(scene,gb,zb,[(i,i) for i in range(len(vec_b))],rt)
     for row,oldlen in ((za,len(vec_a)),(zb,len(vec_b))):
@@ -4266,12 +4329,12 @@ def show_transform_multiply(scene, vec_a, vec_b, method="fft", rt=0.3):
     a,b = za["values"][:],zb["values"][:]
     scene.wait(rt)
     clear_demo(scene,panel)
-    fa = _gl3_transform_flow(scene,a,method,False,"A正变换",rt)
-    fb = _gl3_transform_flow(scene,b,method,False,"B正变换",rt)
+    fa = _gl3_transform_flow(scene,a,method,False,names[0]+"正变换",rt,colors[0])
+    fb = _gl3_transform_flow(scene,b,method,False,names[1]+"正变换",rt,colors[1])
     panel = _gl3_context()
-    ga = _gl3_numbers(scene,panel,fa,"A点值",1.5,F_COLOR)
-    gb = _gl3_numbers(scene,panel,fb,"B点值",0.7,Q_COLOR)
-    out = _gl3_numbers(scene,panel,[0]*n,"点值积",-1.2,X_COLOR,visible=False)
+    ga = _gl3_numbers(scene,panel,fa,names[0]+"点值",1.5,colors[0])
+    gb = _gl3_numbers(scene,panel,fb,names[1]+"点值",0.7,colors[1])
+    out = _gl3_numbers(scene,panel,[0]*n,"点值积",-1.2,output_color,visible=False)
     fc = []
     for i in range(n):
         x = out["tiles"][i].get_center()[0]
@@ -4279,13 +4342,13 @@ def show_transform_multiply(scene, vec_a, vec_b, method="fft", rt=0.3):
         scene.add(left,right)
         scene.play(left.animate.move_to(np.array([x-0.25,-0.15,0])),right.animate.move_to(np.array([x+0.25,-0.15,0])),run_time=rt)
         value = fa[i]*fb[i] if method=="fft" else fa[i]*fb[i]%17
-        scene.play(Transform(left,_gl3_tile(value,np.array([x,-0.45,0]),out["sz"],X_COLOR)),FadeOut(right),run_time=rt)
+        scene.play(Transform(left,_gl3_tile(value,np.array([x,-0.45,0]),out["sz"],output_color)),FadeOut(right),run_time=rt)
         scene.play(left.animate.move_to(out["tiles"][i].get_center()),run_time=rt)
         _gl3_set_tile(out,i,value)
         scene.remove(left,right)
         fc.append(value)
     clear_demo(scene,panel)
-    restored = _gl3_transform_flow(scene,fc,method,True,"乘积逆变换",rt)
+    restored = _gl3_transform_flow(scene,fc,method,True,"乘积逆变换",rt,output_color)
     if method=="fft":
         error = max(max(abs(x.real-round(x.real)),abs(x.imag)) for x in restored)
         if error>1e-6: raise ArithmeticError("FFT未能正确恢复整数")
@@ -4294,121 +4357,404 @@ def show_transform_multiply(scene, vec_a, vec_b, method="fft", rt=0.3):
     length = len(vec_a)+len(vec_b)-1
     ctx = _gl3_context()
     raw = _gl3_numbers(scene,ctx,integers[:length],"整系数",1.1,Y_COLOR)
-    out = _gl3_row(scene,ctx,[0]*length,"GF(2)",-1.0,X_COLOR,visible=False,indices=True)
+    out = _gl3_row(scene,ctx,[0]*length,output_name+"模2",-1.0,output_color,visible=False,indices=True)
     _gl3_text(scene,ctx,"mod 2",0.05,size=25)
     for i,value in enumerate(integers[:length]):
         token = raw["tiles"][i].copy()
         scene.add(token)
         scene.play(token.animate.move_to(np.array([0,0.55,0])),run_time=rt)
-        scene.play(Transform(token,_gl3_tile(value&1,np.array([0,-0.4,0]),out["sz"],X_COLOR)),run_time=rt)
+        scene.play(Transform(token,_gl3_tile(value&1,np.array([0,-0.4,0]),out["sz"],output_color)),run_time=rt)
         scene.play(token.animate.move_to(out["tiles"][i].get_center()),run_time=rt)
         _gl3_set_tile(out,i,value&1)
         scene.remove(token)
     ctx["result"],ctx["integer_result"] = out["values"][:],integers[:length]
     return ctx
 
-class LightsOut(Scene):
+def get_gl3_case(n):
+    if n not in (5,7,11): raise ValueError("案例只选上一集的n=5/7/11")
+    case = {key: list(globals()["VEC_"+key.upper()+str(n)]) for key in ("f","p","q","g","y","z","x")}
+    case["c_saved"] = list(globals()["VEC_C"+str(n)])
+    case["c"] = _gl3_vec(_gl3_int(case["f"])^_gl3_int(case["p"]),n+1)
+    case["n"] = n
+    if case["c"][:-1] != case["c_saved"]: raise ArithmeticError("旧C向量与完整c的低次部分不一致")
+    if _gl3_divmod(_gl3_mul(_gl3_int(case["p"]),_gl3_int(case["q"])),_gl3_int(case["f"]))[1] != _gl3_int(case["g"]):
+        raise ArithmeticError("案例不满足pq=g mod f")
+    return case
+
+def _lesson_line(scene, ctx, pieces, y, size=22, width=12, x=0):
+    if isinstance(pieces,str): pieces=[(pieces,WHITE)]
+    group=VGroup(*[Text(str(text),font=FONT_DEFAULT,font_size=size,color=color) for text,color in pieces if str(text)])
+    group.arrange(RIGHT,buff=0.06)
+    if group.get_width()>width: group.set_width(width)
+    group.move_to(np.array([x,y,0]))
+    scene.play(FadeIn(group),run_time=0.25)
+    ctx["objects"].append(group)
+    return group
+
+def _lesson_replace(scene, obj, text, color=WHITE, size=22, width=12, rt=0.3):
+    replacement=Text(str(text),font=FONT_DEFAULT,font_size=size,color=color)
+    if replacement.get_width()>width: replacement.set_width(width)
+    replacement.move_to(obj.get_center())
+    scene.play(FadeOut(obj),FadeIn(replacement),run_time=rt)
+    scene.remove(replacement)
+    obj.set_submobjects([replacement])
+    scene.add(obj)
+
+def _lesson_arrow(scene,ctx,start,end,color=GREY):
+    arrow=Arrow(np.array(start),np.array(end),buff=0.05,stroke_width=2,color=color)
+    ctx["objects"].append(arrow)
+    scene.play(ShowCreation(arrow),run_time=0.25)
+    return arrow
+
+def _lesson_aligned_row(scene,ctx,values,label,y,length,color,sz=0.58,visible=True,indices=True):
+    # 所有多项式共用同一次数轴；短向量在右侧补0，不居中重排。
+    return _gl3_row(scene,ctx,(list(values)+[0]*length)[:length],label,y,color,sz=sz,indices=indices,visible=visible)
+
+def _lesson_xor_columns(scene,src,dst,rt=0.45):
+    # 固定次数轴，只做竖直汇入；每次只解释一个有非零贡献的列。
+    for i,value in enumerate(src["values"]):
+        if not value: continue
+        before=dst["values"][i]
+        frames=_gl3_focus(scene,[src["tiles"][i],dst["tiles"][i]],rt/2)
+        _gl3_xor(scene,src,dst,[(i,i)],rt)
+        _gl3_unfocus(scene,frames,rt/2)
+
+def show_case_overview(scene,n=7,rt=0.5):
+    d=get_gl3_case(n)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"上一集的实际数据：n="+str(n),2.35,size=25)
+    for key,y,color in [("f",1.55,F_COLOR),("p",0.75,P_COLOR),("q",-0.05,Q_COLOR),("y",-0.85,Y_COLOR)]:
+        _gl3_row(scene,ctx,d[key],key,y,color,indices=True,sz=0.56)
+    _lesson_line(scene,ctx,[("pq = g (mod f)",G_COLOR),("；z=q(H)y",Z_COLOR),("；g(H)x=z",X_COLOR)],-1.85)
+    _lesson_line(scene,ctx,"c=p+f 是完整多项式；上一集C表中省略了最高项1",-2.35,size=20)
+    ctx["result"]=d
+    return ctx
+
+def _lesson_convolution(scene,kernel,signal,names,colors,origin,finite,note,rt):
+    a,b=list(kernel),list(signal)
+    if not a or not b: raise ValueError("卷积输入不能为空")
+    n=len(b)
+    offsets=list(range(origin,origin+len(a)))
+    first,last=(0,n-1) if finite else (origin,origin+len(a)+n-2)
+    domain_lo=min(0,first-max(offsets))
+    domain_hi=max(n-1,last-min(offsets))
+    count=domain_hi-domain_lo+1
+    sz=min(0.58,9.4/count)
+    # 共同位置轴j；空间域卷积的下标是位置，不能与q(t)的幂次混同。
+    axis=lambda j:(j-(domain_lo+domain_hi)/2)*sz
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,note or "卷积：输入信号固定，只让核沿位置轴滑动",2.45,size=23)
+    _lesson_line(scene,ctx,[(names[2]+"[k] = XOR ",colors[2]),(names[0]+"[r] × ",colors[0]),(names[1]+"[k-r]",colors[1])],1.95)
+    padded=[b[j] if 0<=j<n else 0 for j in range(domain_lo,domain_hi+1)]
+    src=_gl3_row(scene,ctx,padded,names[1]+"位置",1.25,colors[1],sz=sz,start=domain_lo,indices=True)
+    # 核按r从大到小排列，使第r个核系数总与输入的j=k-r位置对齐。
+    ordered=list(reversed(offsets))
+    slider=_gl3_row(scene,ctx,a[::-1],names[0],0.3,colors[0],sz=sz,x=axis(first-(min(offsets)+max(offsets))/2),visible=True)
+    scene.play(FadeOut(slider["label"]),run_time=rt/2)
+    for i,r in enumerate(ordered):
+        tag=Text("r="+str(r),font=FONT_DEFAULT,font_size=14,color=colors[0])
+        tag.move_to(np.array([axis(first-r),-0.12,0]))
+        slider["foot"].add(tag)
+    # 先摆好对齐关系，再开始滑动，避免一开始交叉换位造成误解。
+    terms=_gl3_row(scene,ctx,[0]*count,"逐项乘积",-0.65,WHITE,sz=sz,start=domain_lo,visible=False)
+    output_length=last-first+1
+    out=_gl3_row(scene,ctx,[0]*output_length,names[2]+"结果",-1.95,colors[2],sz=sz,start=first,indices=True,visible=False,x=axis((first+last)/2))
+    equation=_lesson_line(scene,ctx,"先算第一个输出位置k="+str(first),-1.25,size=20)
+    status=_lesson_line(scene,ctx,"核系数标记为r；上下对齐的位置满足 j = k-r；棋盘外输入为0",-2.65,size=19)
+    result=[]
+    for step,k in enumerate(range(first,last+1)):
+        if step:
+            scene.play(slider["tiles"].animate.shift(RIGHT*sz),slider["foot"].animate.shift(RIGHT*sz),run_time=rt)
+        active=[(i,r,k-r) for i,r in enumerate(ordered)]
+        frame=_gl3_focus(scene,[out["tiles"][step]],rt/3,color=colors[2])
+        frames=_gl3_focus(scene,[src["tiles"][j-domain_lo] for i,r,j in active]+[slider["tiles"][i] for i,r,j in active],rt/3)
+        for index in range(count): _gl3_set_tile(terms,index,0,empty=True)
+        products=[]
+        for i,r,j in active:
+            av,bv=a[r-origin],padded[j-domain_lo]
+            product=av&bv
+            products.append(product)
+            token_a=slider["tiles"][i].copy()
+            token_b=src["tiles"][j-domain_lo].copy()
+            scene.add(token_a,token_b)
+            x=axis(j)
+            scene.play(token_a.animate.move_to(np.array([x-0.12,-0.3,0])),token_b.animate.move_to(np.array([x+0.12,-0.3,0])),run_time=rt*0.55)
+            target=_gl3_tile(product,terms["tiles"][j-domain_lo].get_center(),sz,WHITE)
+            scene.play(Transform(token_a,target),FadeOut(token_b),run_time=rt*0.55)
+            _gl3_set_tile(terms,j-domain_lo,product)
+            scene.remove(token_a,token_b)
+        value=sum(products)&1
+        symbolic=" XOR ".join(names[0]+"["+str(r)+"]"+names[1]+"["+str(j)+"]" for i,r,j in active)
+        numeric=" XOR ".join(str(a[r-origin])+"·"+str(padded[j-domain_lo]) for i,r,j in active)
+        _lesson_replace(scene,equation,names[2]+"["+str(k)+"] = "+numeric+" = "+str(value),size=22,color=colors[2],rt=rt/2)
+        _lesson_replace(scene,status,"k="+str(k)+"："+symbolic,size=18,rt=rt/2)
+        # 运算结果只写入当前被框出的输出格；已计算部分一直保留。
+        digit=_gl3_tile(value,np.array([axis(k),-1.3,0]),out["sz"],colors[2])
+        scene.add(digit)
+        scene.play(digit.animate.move_to(out["tiles"][step].get_center()),run_time=rt)
+        _gl3_set_tile(out,step,value)
+        scene.remove(digit)
+        result.append(value)
+        scene.wait(rt*0.5)
+        _gl3_unfocus(scene,frames+frame,rt/3)
+    _lesson_replace(scene,status,"所有输出格逐个完成；输入没有移动，核每次只向右滑动一格",size=20,rt=rt/2)
+    ctx["result"],ctx["start"],ctx["slider"],ctx["status"]=result,first,slider,status
+    return ctx
+
+def _lesson_multiply_panel(scene,ctx,a,b,length,names,colors,y_top=1.1,rt=0.4):
+    width=max(length,len(a),len(b))
+    source=_lesson_aligned_row(scene,ctx,a,names[0],y_top,width,colors[0],sz=min(0.5,9/width),indices=True)
+    target=_lesson_aligned_row(scene,ctx,[0]*width,names[2],-0.85,width,colors[2],sz=source["sz"],visible=False)
+    partial=_lesson_aligned_row(scene,ctx,[0]*width,"移位部分积",0.15,width,colors[1],sz=source["sz"],visible=False,indices=False)
+    _lesson_line(scene,ctx,names[1]+"="+_gl3_poly(_gl3_int(b)),1.7,size=20)
+    status=_lesson_line(scene,ctx,"只保留次数小于"+str(length)+"的列",-1.55,size=21)
+    for j,bit in enumerate(b):
+        if not bit or j>=length: continue
+        for i in range(width): _gl3_set_tile(partial,i,0,empty=True)
+        _lesson_replace(scene,status,names[1]+"的t^"+str(j)+"项为1：将"+names[0]+"右移"+str(j)+"格，再逐列异或",size=20,rt=rt/2)
+        _gl3_transfer(scene,source,partial,[(i,i+j) for i in range(min(len(a),length-j))],rt,arc=0)
+        _lesson_xor_columns(scene,partial,target,rt*0.65)
+    for i in range(width): _gl3_set_tile(target,i,target["values"][i],empty=i>=length)
+    ctx["product_row"]=target
+    return target["values"][:length]
+
+def _lesson_reverse_pair(scene,vec_a,vec_b,names,colors,rt):
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"① 倒序：把从最高次开始的除法，改为从常数项开始计算",2.5,size=22)
+    _lesson_line(scene,ctx,names[0]+" = "+names[1]+" × "+names[2]+" + "+names[3],2.0)
+    a,b=_gl3_trim(vec_a),_gl3_trim(vec_b)
+    ra=_gl3_row(scene,ctx,a,names[0],1.25,colors[0],indices=True,sz=0.58)
+    rb=_gl3_row(scene,ctx,b,names[1],0.5,colors[1],indices=True,sz=0.58)
+    ar=_gl3_row(scene,ctx,[0]*len(a),names[0]+"倒序",-0.35,colors[0],visible=False,indices=True,sz=0.58)
+    br=_gl3_row(scene,ctx,[0]*len(b),names[1]+"倒序",-1.15,colors[1],visible=False,indices=True,sz=0.58)
+    _gl3_transfer(scene,ra,ar,[(i,len(a)-1-i) for i in range(len(a))],rt,arc=0.35)
+    _gl3_transfer(scene,rb,br,[(i,len(b)-1-i) for i in range(len(b))],rt,arc=0.35)
+    _lesson_line(scene,ctx,"除数倒序后的常数项是1，才能进行下一步的截断求逆",-2.25,size=22)
+    ctx["result"]=(ar["values"][:],br["values"][:])
+    return ctx
+
+def show_case_convolution(scene,n=7,rt=0.55):
+    d=get_gl3_case(n)
+    kernel=_gl3_laurent(d["q"])
+    radius=max([abs(i) for i in kernel] or [0])
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"n="+str(n)+"：本次要计算的是 z=q(H)y",2.55,size=24)
+    qrow=_gl3_row(scene,ctx,d["q"],"q系数",1.4,Q_COLOR,indices=True,sz=0.58)
+    _lesson_line(scene,ctx,[("q(t)="+_gl3_poly(_gl3_int(d["q"])),Q_COLOR),("；H只负责左右扩散",H_COLOR)],0.55)
+    coefficients=[kernel.get(i,0) for i in range(-radius,radius+1)]
+    kr=_gl3_row(scene,ctx,coefficients,"位移核Kq",-0.5,Q_COLOR,start=-radius,indices=True,sz=0.58,visible=False)
+    if d["q"][0]: _gl3_transfer(scene,qrow,kr,[(0,radius)],rt,arc=0)
+    if len(d["q"])>1 and d["q"][1] and radius==1:
+        _gl3_transfer(scene,qrow,kr,[(1,0),(1,2)],rt,arc=0)
+    else:
+        _gl3_update(scene,kr,coefficients,rt)
+    _lesson_line(scene,ctx,"注意：q的下标是t的次数；核的下标r是向左或向右的位移",-1.55,size=22)
+    _lesson_line(scene,ctx,"q=1+t时，I保留原位，H贡献左邻和右邻，所以位移核是[1,1,1]" if n==7 else "先将q(H)转成位移核，再作用到y；不能直接把q的系数当作空间卷积核",-2.3,size=20)
+    scene.wait(rt)
+    clear_demo(scene,ctx)
+    if radius==1:
+        out=show_poly_product(scene,coefficients,d["y"],mode="convolution",rt=rt,names=("Kq","y","z"),colors=(Q_COLOR,Y_COLOR,Z_COLOR),kernel_start=-radius,finite=True,context_note="n="+str(n)+"：y固定，Kq逐格滑动；越界的y按0处理")
+        if out["result"]!=d["z"]: raise ArithmeticError("实际案例卷积结果不等于上一集z")
+        _lesson_replace(scene,out["status"],"本例g=1，所以g(H)x=z就是x=z；结果与上一集相同",color=X_COLOR,size=20)
+        return out
+    return show_kernel_operator(scene,{},d["y"],mode="forward",polynomial=d["q"],rt=rt)
+
+def show_case_toeplitz(scene,n=5,rt=0.55):
+    if n!=5: raise ValueError("这个完整提取例子使用n=5")
+    d=get_gl3_case(5)
+    n=5
+    h=[[int(abs(i-j)==1) for j in range(n)] for i in range(n)]
+    matrix=[[0]*n for _ in range(n)]
+    for col in range(n):
+        power=[int(i==col) for i in range(n)]
+        for bit in d["g"]:
+            if bit:
+                for i in range(n): matrix[i][col]^=power[i]
+            power=[(power[i-1] if i else 0)^(power[i+1] if i+1<n else 0) for i in range(n)]
+    indices=[2,1,0]
+    rows=[4,3,2]
+    tri=[[matrix[i][j] for j in indices] for i in rows]
+    zprime=[d["z"][i] for i in rows]
+    a=[tri[i][0] for i in range(3)]
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"n=5：g(H)x=z；取x[3]=x[4]=0，求上一集的特解",2.55,size=22)
+    _lesson_line(scene,ctx,[("g(t)=t+t^2",G_COLOR),("；z=[0,1,0,1,0]",Z_COLOR),("；未知x",X_COLOR)],2.05)
+    # D矩阵在左，目标三角系统在右；选择的行列始终带原下标。
+    size=0.43
+    left=VGroup()
+    cells=[]
+    for i in range(5):
+        line=[]
+        for j in range(5):
+            tile=_gl3_tile(matrix[i][j],np.array([-3.3+(j-2)*size,0.55+(2-i)*size,0]),size,D_COLOR)
+            left.add(tile)
+            line.append(tile)
+        cells.append(line)
+    ctx["objects"].append(left)
+    scene.play(FadeIn(left),run_time=rt)
+    for i in range(5):
+        _gl3_text(scene,ctx,str(i),0.55+(2-i)*size,x=-4.7,size=16,width=0.3)
+        _gl3_text(scene,ctx,str(i),1.85,x=-3.3+(i-2)*size,size=16,width=0.3)
+    _gl3_text(scene,ctx,"D=g(H)",-0.95,x=-3.3,color=D_COLOR,size=21,width=3)
+    right=VGroup()
+    target=[]
+    for i in range(3):
+        line=[]
+        for j in range(3):
+            tile=_gl3_tile(0,np.array([1.5+(j-1)*0.55,0.55+(1-i)*0.55,0]),0.55,G_COLOR,empty=True)
+            right.add(tile)
+            line.append(tile)
+        target.append(line)
+    ctx["objects"].append(right)
+    scene.play(FadeIn(right),run_time=rt)
+    _lesson_arrow(scene,ctx,[-1.8,0.55,0],[-0.1,0.55,0])
+    zsource=_gl3_row(scene,ctx,d["z"],"z",-1.05,Z_COLOR,sz=0.43)
+    ztarget=[]
+    for i in range(3):
+        tile=_gl3_tile(0,np.array([3.6,0.55+(1-i)*0.55,0]),0.55,Z_COLOR,empty=True)
+        ztarget.append(tile)
+        ctx["objects"].append(tile)
+        scene.play(FadeIn(tile),run_time=rt/3)
+        _gl3_text(scene,ctx,"z"+str(rows[i]),0.55+(1-i)*0.55,x=4.2,size=17,width=0.6,color=Z_COLOR)
+        _gl3_text(scene,ctx,"x"+str(indices[i]),1.5,x=1.5+(i-1)*0.55,size=17,width=0.6,color=X_COLOR)
+    for i,oldi in enumerate(rows):
+        frames=_gl3_focus(scene,[cells[oldi][j] for j in indices],rt/2)
+        tokens=[cells[oldi][j].copy() for j in indices]
+        scene.add(*tokens)
+        destinations=[_gl3_tile(matrix[oldi][j],target[i][k].get_center(),0.55,G_COLOR) for k,j in enumerate(indices)]
+        scene.play(*[Transform(t,v) for t,v in zip(tokens,destinations)],run_time=rt)
+        for k,v in enumerate(destinations): target[i][k].become(v)
+        scene.remove(*tokens)
+        ztoken=zsource["tiles"][oldi].copy()
+        scene.add(ztoken)
+        zvalue=_gl3_tile(d["z"][oldi],ztarget[i].get_center(),0.55,Z_COLOR)
+        scene.play(Transform(ztoken,zvalue),run_time=rt)
+        ztarget[i].become(zvalue)
+        scene.remove(ztoken)
+        _gl3_unfocus(scene,frames,rt/2)
+    _lesson_line(scene,ctx,"按行4,3,2；列2,1,0提取；未知量顺序为 X'=[x2,x1,x0]",-1.65,size=21)
+    _lesson_line(scene,ctx,"T的第一列为[1,1,0]，所以单向卷积核 A(t)=1+t",-2.3,size=22)
+    scene.wait(rt)
+    clear_demo(scene,ctx)
+    inv=show_newton_inverse(scene,a,3,rt,name="A",color=G_COLOR,result_name="u",case_note="n=5三角系统：先求A=1+t在模t^3下的逆u")
+    inverse=inv["result"][:]
+    clear_demo(scene,inv)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"n=5三角系统：X'=Z' u mod t^3",2.55,size=24)
+    xp=_lesson_multiply_panel(scene,ctx,zprime,inverse,3,("Z'","u","X'"),(Z_COLOR,WHITE,X_COLOR),rt=rt)
+    _lesson_line(scene,ctx,"Z'=[z4,z3,z2]=[0,1,0]；X'=[x2,x1,x0]",-2.35,size=21)
+    scene.wait(rt)
+    clear_demo(scene,ctx)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"恢复原来的位置顺序：X'反转，再补回两个自由变量0",2.5,size=22)
+    source=_gl3_row(scene,ctx,xp,"X'",1.2,X_COLOR,indices=True,sz=0.58)
+    result=_gl3_row(scene,ctx,[0]*5,"x",-0.3,X_COLOR,indices=True,sz=0.58,visible=False)
+    _gl3_transfer(scene,source,result,[(0,2),(1,1),(2,0)],rt,arc=0.25)
+    for i in (3,4): _gl3_set_tile(result,i,0)
+    if result["values"]!=d["x"]: raise ArithmeticError("三角提取所得x不等于上一集特解")
+    _lesson_line(scene,ctx,[("x=[1,1,0,0,0]",X_COLOR),("；代回D x得到z=[0,1,0,1,0]",Z_COLOR)],-1.4,size=22)
+    _lesson_line(scene,ctx,"这里提取的是g(H)的三角子系统，不是直接把g的系数当成除数",-2.2,size=20)
+    ctx["result"],ctx["matrix"],ctx["triangular"],ctx["kernel"]=result["values"][:],matrix,tri,a
+    return ctx
+
+
+def show_case_kernel_verification(scene,n=5,rt=0.55):
+    if n!=5: raise ValueError("这里使用n=5的实际g、x和z")
+    d=get_gl3_case(5)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,"n=5：先用上一集已知的x，正向验证g(H)x=z",2.5,size=23)
+    _lesson_line(scene,ctx,[("g(t)=t+t^2",G_COLOR),("，所以g(H)=H+H^2",D_COLOR)],1.9)
+    _gl3_row(scene,ctx,d["x"],"实际x",1.05,X_COLOR,indices=True,sz=0.58)
+    kernel=[1,1,0,1,1]
+    _gl3_row(scene,ctx,kernel,"位移核Kg",-0.1,G_COLOR,start=-2,indices=True,sz=0.58)
+    _lesson_line(scene,ctx,"H贡献位移±1；H^2贡献位移±2，返回原位的两条路径相互抵消",-1.2,size=21)
+    _lesson_line(scene,ctx,"核=[1,1,0,1,1]，不是把g的系数[0,1,1]直接拿来卷积",-2.0,size=22)
+    scene.wait(rt)
+    clear_demo(scene,ctx)
+    out=show_kernel_operator(scene,{-2:1,-1:1,1:1,2:1},d["x"],mode="forward",rt=rt,names=("Kg","x","z"),colors=(G_COLOR,X_COLOR,Z_COLOR),case_note="n=5：已知x，先算无限直线卷积W，再折回得到z")
+    if out["result"]!=d["z"]: raise ArithmeticError("g(H)x与上一集z不一致")
+    return out
+
+def show_kernel_operator(scene,kernel,vec,mode="forward",polynomial=None,rt=0.5,names=("K","v","P(H)v"),colors=None,case_note=""):
+    colors=colors or (P_COLOR,Y_COLOR,Z_COLOR)
+    if mode!="forward":
+        return _gl3_kernel_operator_legacy(scene,kernel,vec,mode,polynomial,rt)
+    if polynomial is not None: kernel=_gl3_expand_kernel(scene,polynomial,rt)
+    kernel={int(r):int(bit)&1 for r,bit in kernel.items() if bit}
+    radius=max([abs(r) for r in kernel] or [0])
+    n=len(vec)
+    if radius>n or any(kernel.get(r,0)!=kernel.get(-r,0) for r in range(radius+1)):
+        raise ValueError("此零边界演示要求对称核，且半径<=n")
+    coefficients=[kernel.get(i,0) for i in range(-radius,radius+1)]
+    panel=show_poly_product(scene,coefficients,vec,mode="convolution",rt=rt,names=(names[0],names[1],"W"),colors=(colors[0],colors[1],WHITE),kernel_start=-radius,finite=False,context_note=case_note or "先在无限直线上卷积：W暂时包含棋盘外的位置")
+    raw=panel["result"][:]
+    clear_demo(scene,panel)
+    ctx=_gl3_context()
+    _lesson_line(scene,ctx,case_note or "把无限卷积结果按零边界折回有限棋盘",2.5,size=23)
+    _lesson_line(scene,ctx,"卷积已算完；现在只处理越过零边界-1与"+str(n)+"的贡献",1.95,size=21)
+    target=_gl3_reflect(scene,ctx,raw,-radius,n,rt,out_name=names[2],out_color=colors[2],src_color=WHITE)
+    ctx["result"],ctx["raw"],ctx["kernel"]=target["values"][:],raw,kernel
+    return ctx
+
+def show_sliding_xor_convolution(scene, vec_p, vec_q, rt=0.48):
+    ctx = _gl3_context()
+    _lesson_line(scene, ctx, "GF(2) 卷积", 3.0, size=36)
+    n = len(vec_p)
+    m = len(vec_q)
+    if not n or not m or not all(bit == 1 for bit in vec_q):
+        raise ValueError("滑动异或演示需要非空输入和全1卷积核")
+    edge = m-1
+    sz = min(0.76, 9.4/(n+2*edge))
+    padded = [0]*edge+list(vec_p)+[0]*edge
+    src = _gl3_row(scene, ctx, padded, "输入 p", 2.05, P_COLOR, sz=sz, start=-edge, indices=True)
+    slider = _gl3_row(scene, ctx, vec_q[::-1], "", 0.92, Q_COLOR, sz=sz, x=-((n+edge-1)/2)*sz)
+    _lesson_line(scene, ctx, [("卷积核 q",Q_COLOR)], 0.92, x=src["label"].get_center()[0], size=21)
+    operand = _gl3_row(scene, ctx, [0], "对齐输入", -0.15, P_COLOR, sz=sz, x=-1.45, visible=False)
+    accumulator = _gl3_row(scene, ctx, [0], "", -0.15, G_COLOR, sz=sz, x=1.45)
+    _lesson_line(scene, ctx, [("累加值",G_COLOR)], -0.15, x=2.42, size=21)
+    equation = _lesson_line(scene, ctx, "从 0 开始累加", -1.04, size=24)
+    out = _gl3_row(scene, ctx, [0]*(n+edge), "卷积结果", -2.05, G_COLOR, sz=sz, indices=True, visible=False, x=edge*sz/2)
+    for k in range(n+edge):
+        if k:
+            scene.play(slider["root"].animate.shift(RIGHT*sz), run_time=rt)
+        frame_out = _gl3_focus(scene, [out["tiles"][k]], rt/3, color=G_COLOR)
+        _gl3_update(scene, accumulator, [0], rt/2)
+        _lesson_replace(scene, equation, "从 0 开始累加", size=24, rt=rt/2)
+        for i in range(m):
+            j = k+i
+            frames = _gl3_focus(scene, [src["tiles"][j],slider["tiles"][i]], rt/3)
+            _gl3_transfer(scene, src, operand, [(j,0)], rt, arc=0)
+            old, bit = accumulator["values"][0], operand["values"][0]
+            expression = str(old)+" ⊕ "+str(bit)
+            _lesson_replace(scene, equation, expression, size=30, rt=rt/2)
+            if bit:
+                _gl3_xor(scene, operand, accumulator, [(0,0)], rt)
+            else:
+                # 0也走一遍对齐输入到累加值的路径，结果保持原值。
+                token = operand["tiles"][0].copy()
+                scene.add(token)
+                scene.play(token.animate.move_to(accumulator["tiles"][0].get_center()), run_time=rt)
+                scene.play(FadeOut(token), run_time=rt/2)
+            _lesson_replace(scene, equation, expression+" = "+str(accumulator["values"][0]), color=G_COLOR, size=30, rt=rt/2)
+            scene.wait(rt/2)
+            _gl3_set_tile(operand, 0, 0, empty=True)
+            _gl3_unfocus(scene, frames, rt/3)
+        _gl3_transfer(scene, accumulator, out, [(0,k)], rt, arc=0)
+        _gl3_unfocus(scene, frame_out, rt/3)
+    ctx["result"] = out["values"][:]
+    return ctx
+
+class LightsOutMulConv(Scene):
     def construct(self):
         self.camera.background_color = BLACK
-        rt = 0.4
-        show_title(self, "点灯游戏：快速算法演示")
-        show_subtitle(self, "沿用上一集的向量和矩阵表示。", "系数从左到右，按次数由低到高排列。")
+        vec_p = [1,0,1,1,0]
+        vec_q = [1,1,1]
+        ctx = _gl3_context()
+        _lesson_line(self, ctx, "GF(2) 多项式乘法", 2.95, size=36)
+        _lesson_line(self, ctx, [("p = 10110",P_COLOR),("，",WHITE),("q = 111",Q_COLOR),("（低次在左）",WHITE)], 2.35, size=22)
+        ret = show_poly_mul(self, vec_p, vec_q, sz=0.56)
         self.wait(2)
-
-#——————————————————————
-        show_title(self, "多项式系数变换")
-        show_subtitle(self, "先演示拆分、合并、倒序、平方插零和低次截断。")
-        for kind in ["split", "merge", "reverse", "square", "truncate"]:
-            ctx = show_poly_transform(self, [1,1,0,1,1,0], kind=kind, split=3, precision=3)
-            self.wait(1.5)
-            clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "多项式乘法与卷积")
-        show_subtitle(self, "先按乘数的系数移动部分积，再将部分积异或。")
-        ctx = show_poly_product(self, [1,1,0,1], [1,0,1], mode="multiply", rt=rt)
-        self.wait(2)
+        clear_poly_mul(self, ret)
         clear_demo(self, ctx)
-        show_subtitle(self, "同样的乘法，也可以逐个输出位置观察。", "把重叠系数相乘后异或，就是卷积。")
-        ctx = show_poly_product(self, [1,1,0,1], [1,0,1], mode="convolution", rt=rt)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "分治：拆分与合并")
-        show_subtitle(self, "先将规模8拆为两个规模4，再拆为规模2。", "计算结果按照相反顺序合并回来。")
-        tree = {"label":"n=8", "children":[{"label":"n=4", "children":[{"label":"n=2"},{"label":"n=2"}]} for _ in range(2)]}
-        ctx = show_divide_conquer(self, tree)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "Fibonacci 多项式倍增")
-        show_subtitle(self, "以n=11为例，计算路径是0、1、2、5、11。", "这里f[0]=1，f[1]=t；c(t)=f(t+1)。")
-        ctx = show_fibonacci_double(self, 11, rt=0.8)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "Karatsuba：两分三乘")
-        show_subtitle(self, "将两个多项式各拆为两段。", "三个子乘积就能恢复原本需要四次乘法的结果。")
-        ctx = show_karatsuba(self, [1,1,0,1], [1,0,1,1], depth=1)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "普通长除法")
-        show_subtitle(self, "A=t^4+t+1，B=t^3+t+1。", "每次对齐最高次项并异或，同时记录商。")
-        ctx = show_poly_division(self, [1,1,0,0,1], [1,1,0,1], mode="long")
-        self.wait(2)
-        clear_demo(self, ctx)
-        show_title(self, "Newton：模t的幂求逆")
-        show_subtitle(self, "以P=1+t+t^3为例。", "从精度1开始，每次平方误差，使正确精度翻倍。")
-        ctx = show_newton_inverse(self, [1,1,0,1], 8, rt=0.7)
-        self.wait(2)
-        clear_demo(self, ctx)
-        show_title(self, "多项式快速除法")
-        show_subtitle(self, "回到同一个除法例子，演示倒序、求逆、乘法求商和恢复余数。")
-        ctx = show_poly_division(self, [1,1,0,0,1], [1,1,0,1], mode="fast", rt=0.8)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "Half-GCD：合并 Euclid 变换")
-        show_subtitle(self, "演示高次截取、递归变换及精确除法修正。", "随后继续迭代，求出最终GCD；画面中的矩阵来自实际计算。")
-        ctx = show_half_gcd(self, _gl3_vec(int("11100101",2),8), _gl3_vec(int("01101101",2),8), depth=1)
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "Laurent 核与有限边界")
-        show_subtitle(self, "P(t)=1+t+t^2，将t替换为z^-1+z，生成Laurent核。", "先计算无限直线卷积，再将越过零边界的贡献反射回来。")
-        ctx = show_kernel_operator(self, {}, [1,0,1,1,0], polynomial=[1,1,1])
-        self.wait(2)
-        clear_demo(self, ctx)
-        show_title(self, "全1源：前缀异或")
-        show_subtitle(self, "全1向量使每个卷积输出变成核的区间异或。", "前缀异或避免对每个位置重复扫描核。")
-        ctx = show_kernel_operator(self, {-2:1,-1:1,1:1,2:1}, [1]*5, mode="ones")
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "三角 Toeplitz 与反卷积")
-        show_subtitle(self, "这里直接使用已确定的三角子系统。", "核A=1+t+t^2，输入Z已知，利用A的截断逆求X。")
-        ctx = show_kernel_operator(self, [1,1,1], [1,0,0,0,0], mode="reverse")
-        self.wait(2)
-        clear_demo(self, ctx)
-
-#——————————————————————
-        show_title(self, "FFT：变换后逐点相乘")
-        show_subtitle(self, "以两个三项多项式为例，补零到8个系数。", "演示正变换、蝶形、逐点乘法和逆变换。")
-        ctx = show_transform_multiply(self, [1,1,1], [1,0,1], method="fft")
-        self.wait(2)
-        clear_demo(self, ctx)
-        show_title(self, "NTT：模素数的精确变换")
-        show_subtitle(self, "相同例子改为模17的数论变换，原根取3。", "恢复整数卷积后再模2，与普通多项式乘法对照。")
-        ctx = show_transform_multiply(self, [1,1,1], [1,0,1], method="ntt")
-        self.wait(2)
-        clear_demo(self, ctx)
-        show_title(self, "新增函数示例结束")
+        show_sliding_xor_convolution(self, vec_p, vec_q)
         self.wait(2)

@@ -8,7 +8,7 @@ del latex.txt
 del normal.txt
 
 set "LIGHTS_OUT_EXPORT_LOGS=1"
-manimgl lights_out_gl3.py LightsOut -w --file_name lights_out
+manimgl lights_out_gl3.py LightsOutMulConv -w --file_name lights_out
 if errorlevel 1 (
     pause
 ) else (
