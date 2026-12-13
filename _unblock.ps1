@@ -1,0 +1,1 @@
+Get-ChildItem -Path $PSScriptRoot -Recurse -File -Force | Unblock-File

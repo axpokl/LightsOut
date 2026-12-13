@@ -124,8 +124,8 @@ program diandeng;
 uses Windows, display;
 const m=1000;
 {$else}
-uses Windows;
-const m=100000;
+uses {$ifndef MSWINDOWS}BaseUnix, Unix,{$endif}Windows;
+const m=1250000;
 {$endif}
 
 const wb=32;
@@ -374,6 +374,15 @@ begin
   lastCounter:=c;
   TimeMark:=ms;
   write(ms:8:3,#9,ch);
+end;
+
+procedure FinishGenTiming;
+var counter:Int64; ms:Double;
+begin
+QueryPerformanceCounter(counter);
+ms:=(counter-lastCounter)*1000.0/perfFreq;
+lastCounter:=counter;
+write(' ',ms:7:3,#9);
 end;
 
 
@@ -5435,8 +5444,8 @@ var mask0:LongWord;
 var k2:longint;
 begin
 TimeMark('g');
-if h108Ready then begin GeneMat:=H108Check; write(GeneMat); exit; end;
-if h107Ready then begin GeneMat:=H107Check; write(GeneMat); exit; end;
+if h108Ready then begin GeneMat:=H108Check; FinishGenTiming; write(GeneMat); exit; end;
+if h107Ready then begin GeneMat:=H107Check; FinishGenTiming; write(GeneMat); exit; end;
 if H103Dyadic then H103InverseJ(x,t)
 else
 ApplyFastUComboW(f,c,x,t,n-1,longint(n div 2),2);
@@ -5445,10 +5454,95 @@ if (longint(n) and 31)=0 then mask0:=$FFFFFFFF else mask0:=(LongWord(1) shl (lon
 GeneMat:=true;
 for k2:=0 to wn0-2 do GeneMat:=GeneMat and (t[k2]=y[k2]);
 GeneMat:=GeneMat and (((t[wn0-1] xor y[wn0-1]) and mask0)=0);
-write(GeneMat);
+FinishGenTiming; write(GeneMat);
+end;
+
+var firstN,lastN,rangeError:longint;
+var batchArgCount:longint;
+procedure SuperviseBatch;
+{$ifdef MSWINDOWS}
+var startup:TStartupInfoA; process:TProcessInformation;
+    commandLine:ansistring; status,exitCode,remaining:DWORD; started,elapsed:QWord;
+function InheritHandle(source:THandle):THandle;
+begin
+InheritHandle:=0;
+if (source=0) or (source=INVALID_HANDLE_VALUE) then exit;
+if not DuplicateHandle(GetCurrentProcess,source,GetCurrentProcess,@Result,0,true,DUPLICATE_SAME_ACCESS) then
+  begin writeln('Cannot inherit standard handle. Error ',GetLastError); Halt(2); end;
+end;
+begin
+FillChar(startup,SizeOf(startup),0); FillChar(process,SizeOf(process),0);
+startup.cb:=SizeOf(startup); startup.dwFlags:=STARTF_USESTDHANDLES;
+startup.hStdInput:=InheritHandle(GetStdHandle(STD_INPUT_HANDLE));
+startup.hStdOutput:=InheritHandle(GetStdHandle(STD_OUTPUT_HANDLE));
+startup.hStdError:=InheritHandle(GetStdHandle(STD_ERROR_HANDLE));
+commandLine:=ansistring(GetCommandLineA)+' --batch-worker';
+UniqueString(commandLine); started:=GetTickCount64;
+if not CreateProcessA(nil,PChar(commandLine),nil,nil,true,0,nil,nil,startup,process) then
+  begin writeln('Cannot start calculation process. Error ',GetLastError); Halt(2); end;
+if startup.hStdInput<>0 then CloseHandle(startup.hStdInput);
+if startup.hStdOutput<>0 then CloseHandle(startup.hStdOutput);
+if startup.hStdError<>0 then CloseHandle(startup.hStdError);
+elapsed:=GetTickCount64-started;
+if elapsed>=10000 then remaining:=0 else remaining:=10000-DWORD(elapsed);
+status:=WaitForSingleObject(process.hProcess,remaining);
+if status=WAIT_TIMEOUT then
+  begin
+  if not TerminateProcess(process.hProcess,0) then
+    if WaitForSingleObject(process.hProcess,0)<>WAIT_OBJECT_0 then
+      begin writeln('Cannot stop calculation process. Error ',GetLastError); Halt(2); end;
+  WaitForSingleObject(process.hProcess,INFINITE);
+  writeln; writeln('# TRUNCATED timeout'); Flush(Output); exitCode:=0;
+  end
+else if status=WAIT_OBJECT_0 then
+  begin if not GetExitCodeProcess(process.hProcess,exitCode) then exitCode:=2; end
+else
+  begin TerminateProcess(process.hProcess,2); WaitForSingleObject(process.hProcess,INFINITE); exitCode:=2; end;
+CloseHandle(process.hThread); CloseHandle(process.hProcess); Halt(exitCode);
+{$else}
+var child,waited:TPid; status:LongInt; started,now,frequency:Int64; delay:TTimeVal;
+begin
+QueryPerformanceFrequency(frequency); QueryPerformanceCounter(started);
+child:=fpFork;
+if child<0 then begin writeln('Cannot start calculation process.'); Halt(2); end;
+if child=0 then exit;
+repeat
+  waited:=fpWaitPid(child,@status,WNOHANG);
+  if waited=child then
+    begin if WIFEXITED(status) then Halt(WEXITSTATUS(status)) else Halt(2); end;
+  if (waited<0) and (fpGetErrNo<>ESysEINTR) then begin fpKill(child,SIGKILL); Halt(2); end;
+  QueryPerformanceCounter(now);
+  if now-started>=10*frequency then
+    begin
+    fpKill(child,SIGKILL);
+    repeat waited:=fpWaitPid(child,@status,0); until (waited=child) or (fpGetErrNo<>ESysEINTR);
+    writeln; writeln('# TRUNCATED timeout'); Flush(Output); Halt(0);
+    end;
+  delay.tv_sec:=0; delay.tv_usec:=1000; fpSelect(0,nil,nil,nil,@delay);
+until false;
+{$endif}
 end;
 
 begin
+batchArgCount:=ParamCount;
+{$ifndef disp}
+{$ifdef MSWINDOWS}
+if (batchArgCount>0) and (ParamStr(batchArgCount)='--batch-worker') then dec(batchArgCount)
+else SuperviseBatch;
+{$else}
+SuperviseBatch;
+{$endif}
+{$endif}
+firstN:=9900; lastN:=9999;
+{$ifndef disp}
+if batchArgCount>2 then begin writeln('Usage: diandeng [first_n [last_n]]'); halt(2); end;
+if batchArgCount>=1 then
+  begin Val(ParamStr(1),firstN,rangeError); if rangeError<>0 then halt(2); lastN:=firstN; end;
+if batchArgCount>=2 then
+  begin Val(ParamStr(2),lastN,rangeError); if rangeError<>0 then halt(2); end;
+if (firstN<1) or (lastN<firstN) or (lastN>m) then
+  begin writeln('Require 1 <= first_n <= last_n <= ',m); halt(2); end;
+{$endif}
 {$ifdef disp}
 CreateWin(m,m);
 bb:=CreateBB(GetWin());
@@ -5459,7 +5553,7 @@ hasLastCounter:=false;
 InitMul8;
 InitUKernel8;
 warming:=true;
-{$ifdef disp}n:=m;{$else}n:=10000;{$endif}
+{$ifdef disp}n:=m;{$else}n:=lastN;{$endif}
 PrepN;
 MakeMat();
 warming:=false;
@@ -5467,7 +5561,7 @@ hasLastCounter:=false;
 {$ifdef disp}
 for n:=1 to m do
 {$else}
-for n:=9900 to 10000 do
+for n:=firstN to lastN do
 {$endif}
   begin
   PrepN;
@@ -5477,5 +5571,6 @@ for n:=9900 to 10000 do
   GeneMat();{$ifdef disp}write('%');SaveMat('_T2');{$endif}
   {$ifdef disp}if not(iswin()) then halt;{$endif}
   writeln();
+  {$ifndef disp}Flush(Output);{$endif}
   end;
 end.
