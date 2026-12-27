@@ -26,7 +26,7 @@ $lookup=@{}
 foreach ($record in $records) {
  if ($record.Version -notmatch '^H(\d+)$') { throw "Invalid version $($record.Version)" }
  $version=[int]$Matches[1]
- if ($version -lt 100 -or $version -gt 126 -or $record.Lang -notin @('A','B') -or [int]$record.N -notin @(10000,100000,400000,800000,1200000) -or [int]$record.Rows -lt 0 -or [int]$record.Rows -gt 100) { throw 'Invalid statistics record.' }
+ if ($version -lt 100 -or $version -gt 127 -or $record.Lang -notin @('A','B') -or [int]$record.N -notin @(10000,100000,400000,800000,1200000) -or [int]$record.Rows -lt 0 -or [int]$record.Rows -gt 100) { throw 'Invalid statistics record.' }
  if ([int]$record.Rows -eq 0 -and $record.Status -ne 'TIMEOUT') { throw 'Zero samples require TIMEOUT.' }
  $key="$($record.Lang)|$version|$($record.N)"
  if ($lookup.ContainsKey($key)) { throw "Duplicate statistics $key" }
@@ -58,7 +58,7 @@ try {
   $manager=[Xml.XmlNamespaceManager]::new($xml.NameTable);$manager.AddNamespace('s',$ns)
   foreach ($lang in @('A','B')) {
    $cols=if ($lang -eq 'A') { @('E','F','G','H','I') } else { @('N','O','P','Q','R') }
-   for ($version=100; $version -le 126; $version++) {
+   for ($version=100; $version -le 127; $version++) {
     $key="$lang|$version|$target"
     if (-not $lookup.ContainsKey($key)) { continue }
     $record=$lookup[$key];$row=$version-98
